@@ -53,30 +53,30 @@ body {
 
 /* === Refine Add-item input width (responsive, not fixed) === */
 .planner-controls input {
-  flex: 1 1 auto;
-  /* allow it to grow/shrink naturally */
-  max-width: 260px;
-  /* cap width so it matches one category column */
+  flex: 1 1 260px;
+  max-width: 320px;
   min-width: 180px;
-  /* keeps it usable on small screens */
-  padding: .5rem .6rem;
-  border: 1px solid #ccc;
+  box-sizing: border-box;
+  padding: .5rem .7rem;
+  border: 1px solid #bbb;
   border-radius: 6px;
   font-size: 1rem;
 }
 
 .planner-controls button {
-  border: 1px solid #888;
-  background: var(--brand, #87d6d4);
+  border: 1px solid var(--brand-dark, #0a8274);
+  background: var(--brand-dark, #0a8274);
   color: #fff;
+  font-weight: 600;
   border-radius: 6px;
   padding: .5rem 1rem;
   cursor: pointer;
-  transition: background .2s;
+  transition: background .2s, color .2s;
 }
 
 .planner-controls button:hover {
-  background: var(--brand-dark, #0a8274);
+  background: #07655a;
+  color: #fff;
 }
 
 /* --- Shopping List Grid --- */
@@ -173,9 +173,9 @@ body {
 
 .category.empty h3 {
   border: none;
-  color: #aaa;
+  color: #777;
   font-style: italic;
-  font-weight: normal;
+  font-weight: 500;
   margin: 0;
 }
 
@@ -287,12 +287,35 @@ body {
 
 /* --- Responsive --- */
 @media (max-width: 600px) {
+  .planner-v3 {
+    margin: 0.5rem;
+    padding: 1rem;
+  }
+
   .planner-controls {
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .planner-controls input {
+    grid-column: 1 / -1;
     width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .planner-controls button {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.9rem;
+  }
+
+  #clearListBtn {
+    grid-column: 1 / -1;
+  }
+
+  .meal-grid-table td[contenteditable="true"] {
+    min-width: 90px;
   }
 }
 
@@ -363,6 +386,12 @@ body {
 
 
 /* === Meal plan grid === */
+#mealGridContainer {
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .meal-grid-table {
   width: 100%;
   border-collapse: collapse;
@@ -378,8 +407,9 @@ body {
 }
 
 .meal-grid-table th {
-  background: var(--brand, #87d6d4);
-  color: white;
+  background: var(--brand-dark, #0a8274);
+  color: #fff;
+  font-weight: 600;
 }
 
 .meal-grid-table td[contenteditable="true"] {
@@ -460,18 +490,19 @@ body {
 }
 
 .add-to-list {
-  border: 1px solid #888;
-  background: var(--brand, #87d6d4);
+  border: 1px solid var(--brand-dark, #0a8274);
+  background: var(--brand-dark, #0a8274);
   color: #fff;
+  font-weight: 600;
   border-radius: 6px;
-  padding: 0.4rem 0.8rem;
+  padding: 0.4rem 0.85rem;
   font-size: 0.95rem;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .add-to-list:hover {
-  background: var(--brand-dark, #0a8274);
+  background: #07655a;
 }
 
 /* --- Recipe link icon --- */
@@ -651,23 +682,28 @@ body[data-page="planner-v3"] #clearSelectedBtn {
   }
 }
 
-/* === Clear List button styling === */
-.danger-btn {
-  border: 1px solid #888;
-  background: #eee;
-  color: #333;
+/* === Clear List & Clear Meal Plan destructive button styling === */
+.planner-controls button.danger-btn,
+#clearMealPlanBtn {
+  border: 1.5px solid #c62828;
+  background: #fff;
+  color: #b71c1c;
+  font-weight: 600;
   border-radius: 6px;
   padding: 0.5rem 1rem;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
-.danger-btn:hover {
-  background: #f5f5f5;
+.planner-controls button.danger-btn:hover,
+#clearMealPlanBtn:hover {
+  background: #ffebee;
+  color: #8e0000;
 }
 
 #clearMealPlanBtn[data-confirm="true"] {
-  background-color: #c0392b;   /* soft warning red */
+  background-color: #c0392b;
+  color: #fff;
 }
 
 button.warn {
@@ -798,6 +834,7 @@ button.warn {
 
 /* === Checklist mode: simplified layout === */
 body.checklist-mode #recipesInPlanner,
+body.checklist-mode #mealPlanGrid,
 body.checklist-mode #mealGridContainer,
 body.checklist-mode #controlsTop {
   display: none;

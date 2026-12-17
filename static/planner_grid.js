@@ -21,7 +21,7 @@ function buildMealGrid(start = "sun") {
 
   const days = start === "sun"
     ? ["Sunday", "Monday", "Tuesday", "Wednesday"]
-    : ["Wednesday", "Thursday", "Friday", "Sunday"];
+    : ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
   const table = document.createElement("table");
   table.className = "meal-grid-table";
@@ -42,6 +42,7 @@ function buildMealGrid(start = "sun") {
   mealContainer.appendChild(table);
 
   attachMealHandlers();
+  enableDragAndDrop();
 }
 
 // --- Handle typing / saving ---

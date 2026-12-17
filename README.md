@@ -242,10 +242,10 @@ If locked out of SSH on the Pi:
 
 ---
 
-## 🔧 Known Future App Improvements
+## 🔧 Future App Improvements
 
-Identified during code review (safe to tackle in a future code update):
-- **SQLite connection hygiene (`app.py`):** `with sqlite3.connect(...) as conn:` commits/rolls back transactions but does not close connections; switch to `contextlib.closing(...)` or Flask's `g._database` teardown, enable `PRAGMA journal_mode=WAL`, set `busy_timeout`, and use `Path(__file__).resolve().parent` for `recipes_v2.db` and `tags.json`.
-- **Remove unused `spaCy` import (`app.py`):** `nlp = spacy.load("en_core_web_sm")` runs at startup (~145 MB RAM/worker) even though no route calls it; removing/lazy-loading it makes restarts instant and allows bumping Gunicorn to `--workers 2 --threads 4`.
-- **Debounce frontend keystroke calls (`static/planner.js`):** Debounce `.amount-input` `PATCH` writes and suggestion `GET` requests to reduce SQLite write contention.
-- **Health endpoint:** Add a lightweight `/health` route returning `200 OK`.
+Ideas for future updates:
+- **Access control:** Put Cloudflare Access (free email OTP) in front of the domain or write routes.
+- **Cross-device meal plan sync:** Wire `planner_grid.js` to the existing `/api/meal_plan` SQLite endpoints instead of browser-only `localStorage`.
+- **Live homepage filter:** Filter the already-loaded homepage recipe rows as you type (keeping Enter for full server search).
+- **Kitchen / supermarket polish:** Add a Screen Wake Lock toggle on recipe pages & Checklist Mode, and replace the browser `prompt()` in Load Plan with a clickable modal.

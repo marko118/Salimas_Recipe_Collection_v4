@@ -36,6 +36,15 @@ async function loadSelectedRecipes() {
   }
 }
 
+function escapeHTML(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // --- Render recipes with links, close buttons, and drag support ---
 function renderRecipes(meals) {
   const excluded = loadExcluded();
@@ -46,27 +55,30 @@ function renderRecipes(meals) {
         .map(i => {
           const key = `${meal.id}:${i}`;
           const checked = !excluded[key];
+          const safeIng = escapeHTML(i);
           return `
             <li>
-              <input type="checkbox" data-meal="${meal.id}" data-ing="${i}" ${checked ? "checked" : ""}>
-              ${i}
+              <input type="checkbox" data-meal="${escapeHTML(meal.id)}" data-ing="${safeIng}" ${checked ? "checked" : ""}>
+              ${safeIng}
             </li>
           `;
         })
         .join("");
 
       // --- Build recipe title and external link ---
-      const externalLink = meal.url || meal.recipe_link || `/recipe/${meal.id}`;
+      const externalLink = escapeHTML(meal.url || meal.recipe_link || `/recipe/${meal.id}`);
+      const safeName = escapeHTML(meal.name);
+      const safeId = escapeHTML(meal.id);
       const titleHTML = `
         <a href="${externalLink}" target="_blank" rel="noopener noreferrer" class="link-icon" title="Open recipe source">🔗</a>
-        <a href="/recipe/${meal.id}" class="recipe-title" title="View recipe details">${meal.name}</a>
+        <a href="/recipe/${safeId}" class="recipe-title" title="View recipe details">${safeName}</a>
       `;
 
       return `
-        <div class="recipe-card" draggable="true" data-id="${meal.id}" data-recipe="${meal.name}">
+        <div class="recipe-card" draggable="true" data-id="${safeId}" data-recipe="${safeName}">
           <div class="recipe-header">
             <h4>${titleHTML}</h4>
-            <button class="remove-recipe" data-id="${meal.id}" title="Remove from planner">✖</button>
+            <button class="remove-recipe" data-id="${safeId}" title="Remove from planner">✖</button>
           </div>
           <ul>${list}</ul>
         </div>
@@ -75,45 +87,6 @@ function renderRecipes(meals) {
     .join("");
 
   attachRecipeHandlers();
-
-  /* ===============================
-     Add checked recipe ingredients to shopping list (preserves learned category)
-     =============================== */
-  const addToListBtn = document.getElementById("importFromRecipesBtn");
-
-  if (addToListBtn) {
-    addToListBtn.addEventListener("click", async () => {
-      const checkedBoxes = document.querySelectorAll(
-        "#recipesContainer input[type='checkbox']:checked"
-      );
-
-      if (!checkedBoxes.length) {
-        showToast("No ingredients selected.");
-        return;
-      }
-
-      let addedCount = 0;
-
-      for (const box of checkedBoxes) {
-        const ingredientName = (box.dataset.ing || "").trim();
-        if (!ingredientName) continue;
-
-        // 🧠 Detect category but send null for "Other" so backend keeps stored one
-        let cat = detectCategory(ingredientName);
-        if (!cat || cat === "Other") cat = null;
-
-        await addNewItem(ingredientName, cat);
-        addedCount++;
-
-        // Visual feedback
-        box.checked = false;
-        box.disabled = true;
-        box.style.opacity = "0.5";
-      }
-
-      showToast(`✅ Added ${addedCount} ingredients to shopping list.`);
-    });
-  }
 
   // --- Enable drag start for cards ---
   container.querySelectorAll(".recipe-card").forEach(card => {
@@ -153,6 +126,42 @@ function attachRecipeHandlers() {
       }
       saveExcluded(excluded);
     };
+  });
+}
+
+// --- Attach Add-to-List handler once (outside renderRecipes so listeners don't stack) ---
+const addToListBtn = document.getElementById("importFromRecipesBtn");
+if (addToListBtn) {
+  addToListBtn.addEventListener("click", async () => {
+    const checkedBoxes = document.querySelectorAll(
+      "#recipesContainer input[type='checkbox']:checked"
+    );
+
+    if (!checkedBoxes.length) {
+      showToast("No ingredients selected.");
+      return;
+    }
+
+    let addedCount = 0;
+
+    for (const box of checkedBoxes) {
+      const ingredientName = (box.dataset.ing || "").trim();
+      if (!ingredientName) continue;
+
+      // 🧠 Detect category but send null for "Other" so backend keeps stored one
+      let cat = detectCategory(ingredientName);
+      if (!cat || cat === "Other") cat = null;
+
+      await addNewItem(ingredientName, cat);
+      addedCount++;
+
+      // Visual feedback
+      box.checked = false;
+      box.disabled = true;
+      box.style.opacity = "0.5";
+    }
+
+    showToast(`✅ Added ${addedCount} ingredients to shopping list.`);
   });
 }
 

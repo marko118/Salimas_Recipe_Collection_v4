@@ -1,44 +1,51 @@
-from flask import Flask, render_template, request, redirect, url_for, abort
-import sqlite3
-
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime
+import json
+import os
 from pathlib import Path
 import re
-import spacy
-from flask import jsonify, request, g
 import sqlite3
-import json
-from datetime import datetime
 
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
-import json
-from pathlib import Path
+BASE_DIR = Path(__file__).resolve().parent
+TAGS_PATH = BASE_DIR / "tags.json"
+DB_PATH = Path(os.environ.get("RECIPE_DB_PATH", BASE_DIR / "recipes_v2.db"))
+DATABASE = str(DB_PATH)
 
-TAGS_PATH = Path(__file__).with_name("tags.json")
 
 def load_tags_json():
     if TAGS_PATH.exists():
-        with TAGS_PATH.open("r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with TAGS_PATH.open("r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            print(f"⚠️ Error loading tags.json: {e}")
     return {}
+
 
 def save_tags_json(data: dict):
     with TAGS_PATH.open("w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
-DB_PATH = "recipes_v2.db"
+
 app = Flask(__name__)
 
-from flask import g
-import sqlite3
 
-DATABASE = "recipes_v2.db"
+def _connect_db():
+    conn = sqlite3.connect(DATABASE, timeout=10.0)
+    conn.execute("PRAGMA busy_timeout = 5000")
+    return conn
+
 
 def get_db():
     db = getattr(g, "_database", None)
     if db is None:
-        db = g._database = sqlite3.connect(DATABASE)
+        db = g._database = _connect_db()
         db.row_factory = sqlite3.Row
     return db
+
 
 @app.teardown_appcontext
 def close_connection(exception):
@@ -46,21 +53,53 @@ def close_connection(exception):
     if db is not None:
         db.close()
 
+
 def query_db(query, args=(), one=False):
     cur = get_db().execute(query, args)
     rv = cur.fetchall()
     cur.close()
     return (rv[0] if rv else None) if one else rv
 
-# spaCy is used for text normalization and will power OCR imports later.
-# Load spaCy model once
-nlp = spacy.load("en_core_web_sm")
 
 # ---------------------------
 # Database helpers
 # ---------------------------
+@contextmanager
 def get_conn():
-    return sqlite3.connect(DB_PATH)
+    """Open a SQLite connection, commit on success, rollback on error, and always close."""
+    conn = _connect_db()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def parse_recipe_ingredients(ing_text: str) -> list[str]:
+    """Parse stored ingredients (JSON array, newline-separated, or legacy comma-separated)."""
+    if not ing_text:
+        return []
+    raw = ing_text.strip()
+    if raw.startswith("["):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, str):
+                parsed = json.loads(parsed)
+            if isinstance(parsed, list):
+                return [str(i).strip() for i in parsed if str(i).strip()]
+            return [str(parsed).strip()] if str(parsed).strip() else []
+        except Exception:
+            cleaned = raw.replace("[", "").replace("]", "").replace('"', "")
+            parts = cleaned.splitlines() if ("\n" in cleaned or "\r" in cleaned) else cleaned.split(",")
+            return [i.strip() for i in parts if i.strip()]
+
+    # Preserve commas inside multiline ingredients (e.g. "1 onion, finely sliced")
+    if "\n" in raw or "\r" in raw:
+        return [i.strip() for i in raw.splitlines() if i.strip()]
+    return [i.strip() for i in raw.split(",") if i.strip()]
 
 # === JSON field helpers ===
 import json
@@ -82,9 +121,13 @@ def to_json(value):
 
 
 def init_db():
-    """Ensure all required tables and columns exist."""
+    """Ensure all required tables, columns, and WAL journal mode exist."""
     with get_conn() as conn:
         c = conn.cursor()
+        try:
+            c.execute("PRAGMA journal_mode = WAL")
+        except Exception as e:
+            print(f"⚠️ Could not enable WAL mode: {e}")
 
         # --- recipes table ---
         c.execute("""
@@ -101,6 +144,10 @@ def init_db():
             ("method", "ALTER TABLE recipes ADD COLUMN method TEXT"),
             ("image_url", "ALTER TABLE recipes ADD COLUMN image_url TEXT"),
             ("tags", "ALTER TABLE recipes ADD COLUMN tags TEXT"),
+            ("linked_recipe", "ALTER TABLE recipes ADD COLUMN linked_recipe TEXT"),
+            ("notes", "ALTER TABLE recipes ADD COLUMN notes TEXT"),
+            ("created_at", "ALTER TABLE recipes ADD COLUMN created_at DATETIME"),
+            ("updated_at", "ALTER TABLE recipes ADD COLUMN updated_at DATETIME"),
         ]:
             if col not in cols:
                 try:
@@ -188,14 +235,18 @@ def delete_recipe(recipe_id: int):
         conn.commit()
 
 
-def add_recipe_to_db(name, ingredients, method, image_url, tags):
+def add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe="", notes=""):
     with get_conn() as conn:
         c = conn.cursor()
         c.execute(
-            "INSERT INTO recipes (name, ingredients, method, image_url, tags) VALUES (?, ?, ?, ?, ?)",
-            (name, ingredients, method, image_url, tags),
+            """
+            INSERT INTO recipes (name, ingredients, method, image_url, tags, linked_recipe, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            (name, ingredients, method, image_url, tags, linked_recipe, notes),
         )
         conn.commit()
+        return c.lastrowid
 
 # ---------------------------
 # Ingredient parsing helpers
@@ -276,26 +327,6 @@ def parse_ingredients_block(block: str):
 # ---------------------------
 # Search helpers
 # ---------------------------
-# ---------------------------
-# Search helpers  (REPLACEMENT)
-# ---------------------------
-import re
-
-def recipe_score(query: str, name: str, ingredients: str, method: str) -> float:
-    """
-    Semantic similarity between query and combined recipe text (0..1).
-    Includes the recipe *name* so title-only searches score correctly.
-    """
-    # Defensive: allow running without spaCy loaded or on very small devices
-    try:
-        q_doc = nlp(query)
-        t_doc = nlp(" ".join([name or "", ingredients or "", method or ""]))
-        return q_doc.similarity(t_doc)
-    except Exception:
-        # If NLP isn't available, fall back to a simple lexical score (0/1)
-        return 1.0 if lexical_hit(query, name, ingredients, method) else 0.0
-
-
 def _normalize(s: str) -> str:
     """Lowercase, keep letters/numbers, collapse whitespace."""
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
@@ -308,53 +339,28 @@ def _tokenize(s: str) -> list[str]:
 
 
 def lexical_hit(query: str, name: str, ingredients: str, method: str) -> bool:
-    """
-    Lexical fallback with better partial matching.
-    - Prefix matches: 'pas' -> 'pasta', 'passata', 'pastry'
-    - Substring matches anywhere in the combined text
-    - Singular-ish fallbacks: 'beans' -> 'bean'
-    - Lemma overlap (spaCy), if available
-    Searches the combined text of NAME + INGREDIENTS + METHOD.
-    """
+    """Lexical partial matching across NAME + INGREDIENTS + METHOD."""
     q = _normalize(query)
     text = " ".join([_normalize(name), _normalize(ingredients), _normalize(method)]).strip()
 
     if not q or not text:
         return False
 
-    # 1) Prefix match against tokenized words (fast, very forgiving)
     words = text.split()
     if any(w.startswith(q) for w in words):
         return True
-
-    # 2) Substring anywhere
     if q in text:
         return True
-
-    # 3) Simple singular-ish fallbacks
     if q.endswith("s") and q[:-1] in text:
         return True
     if q.endswith("'s") and q[:-2] in text:
         return True
-
-    # 4) Lemma overlap if spaCy is available (ignore failures gracefully)
-    try:
-        q_lemmas = {t.lemma_.lower() for t in nlp(query) if t.is_alpha}
-        t_lemmas = {t.lemma_.lower() for t in nlp(text) if t.is_alpha}
-        if q_lemmas and t_lemmas and any(l in t_lemmas for l in q_lemmas):
-            return True
-    except Exception:
-        pass
-
     return False
 
-from collections import Counter
-import json
-import re
 
-from collections import Counter
-import json
-import re
+def recipe_score(query: str, name: str, ingredients: str, method: str) -> float:
+    """Lexical relevance score (0..1) without loading heavy NLP models."""
+    return 1.0 if lexical_hit(query, name, ingredients, method) else 0.0
 
 def get_tag_cloud():
     """Return a dict of {tag: count} for all recipes, cleaned and normalized."""
@@ -424,50 +430,19 @@ def get_tag_cloud():
 # Routes
 # ---------------------------
 
+@app.route("/health")
+def health():
+    try:
+        with get_conn() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return jsonify({"status": "ok"}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "detail": str(e)}), 500
+
+
 @app.route("/recipes")
 def recipe_list_home():
-    # === Load recipes from the database ===
-    rows = get_all_recipes()
-    recipes = [
-        {
-            "id": r[0],
-            "name": r[1],
-            "ingredients": r[2] or "",
-            "method": r[3] or "",
-            "image_url": r[4] or "",
-            "tags": r[5] or ""
-        }
-        for r in rows
-    ]
-
-    # === Load Quick Access tags from tags.json ===
-    from pathlib import Path
-    import json
-
-    tags_path = Path("tags.json")
-    quick_access = []
-    all_tags = []
-
-    if tags_path.exists():
-        try:
-            tags_data = json.loads(tags_path.read_text(encoding="utf-8"))
-            quick_access = tags_data.get("Quick Access", [])
-            # combine all tag groups for tag cloud, if you use it
-            for group_tags in tags_data.values():
-                if isinstance(group_tags, list):
-                    all_tags.extend(group_tags)
-        except Exception as e:
-            print("⚠️ Error loading tags.json:", e)
-    else:
-        quick_access = ["Favourites", "Easy Lunch"]
-
-    # === Render the page ===
-    return render_template(
-        "recipes.html",
-        recipes=recipes,
-        quick_access=quick_access,
-        all_tags=sorted(set(all_tags))
-    )
+    return redirect(url_for("index"))
 
 
 
@@ -486,18 +461,7 @@ def recipe_detail(recipe_id):
         created_at, updated_at
     ) = row
 
-    import json
-    try:
-        if ingredients and ingredients.strip().startswith("["):
-            ingredients_parsed = json.loads(ingredients)
-            if isinstance(ingredients_parsed, str):
-                ingredients_parsed = json.loads(ingredients_parsed)
-        else:
-            text = (ingredients or "").replace(",", "\n")
-            ingredients_parsed = [i.strip() for i in text.splitlines() if i.strip()]
-    except Exception:
-        text = (ingredients or "").replace(",", "\n").replace("[", "").replace("]", "").replace('"', "")
-        ingredients_parsed = [i.strip() for i in text.splitlines() if i.strip()]
+    ingredients_parsed = parse_recipe_ingredients(ingredients)
 
     return render_template(
         "recipe_detail.html",
@@ -522,6 +486,8 @@ def add_recipe():
         ingredients = request.form.get("ingredients", "").strip()
         method = request.form.get("method", "").strip()
         image_url = request.form.get("image_url", "").strip()
+        linked_recipe = request.form.get("linked_recipe", "").strip()
+        notes = request.form.get("notes", "").strip()
         # gather tags from checkboxes + free text
         chosen = request.form.getlist("tags")
         extras = request.form.get("extra_tags", "").strip()
@@ -530,16 +496,16 @@ def add_recipe():
         tags = ",".join(chosen)
 
         if name:
-            add_recipe_to_db(name, ingredients, method, image_url, tags)
-            return redirect(url_for("index"))
+            new_id = add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe, notes)
+            return redirect(url_for("recipe_detail", recipe_id=new_id))
 
 
     # ✅ This part runs when we need to show the form (GET request)
     tags_dict = load_tags_json()
     return render_template(
-    "add.html",
-    tags_dict=tags_dict
-)
+        "add.html",
+        tags_dict=tags_dict
+    )
 
 
 
@@ -598,7 +564,7 @@ def edit_recipe(recipe_id):
 
 
 
-@app.route("/delete/<int:recipe_id>", methods=["GET", "POST"])
+@app.route("/delete/<int:recipe_id>", methods=["POST"])
 def delete_recipe_route(recipe_id):
     delete_recipe(recipe_id)
     return redirect(url_for("index"))
@@ -644,18 +610,7 @@ def index():
         tag_cloud = get_tag_cloud()
 
     # ✅ Load Quick Access tags from tags.json
-    from pathlib import Path
-    import json
-
-    tags_path = Path("tags.json")
-    quick_access = []
-
-    if tags_path.exists():
-        try:
-            tags_data = json.loads(tags_path.read_text(encoding="utf-8"))
-            quick_access = tags_data.get("Quick Access", [])
-        except Exception as e:
-            print("⚠️ Error loading tags.json:", e)
+    quick_access = load_tags_json().get("Quick Access", [])
 
     return render_template(
         "index.html",
@@ -697,17 +652,7 @@ def search():
         tag_cloud = get_tag_cloud()
 
     # ✅ Load Quick Access tags (so they persist after search)
-    from pathlib import Path
-    import json
-
-    tags_path = Path("tags.json")
-    quick_access = []
-    if tags_path.exists():
-        try:
-            tags_data = json.loads(tags_path.read_text(encoding="utf-8"))
-            quick_access = tags_data.get("Quick Access", [])
-        except Exception as e:
-            print("⚠️ Error loading tags.json:", e)
+    quick_access = load_tags_json().get("Quick Access", [])
 
     return render_template(
         "index.html",
@@ -716,20 +661,6 @@ def search():
         default_tag=tag or q or "Results",
         quick_access=quick_access
     )
-
-
-    # ✅ Load Quick Access tags from tags.json
-    from pathlib import Path
-    import json
-
-    tags_path = Path("tags.json")
-    quick_access = []
-    if tags_path.exists():
-        try:
-            tags_data = json.loads(tags_path.read_text(encoding="utf-8"))
-            quick_access = tags_data.get("Quick Access", [])
-        except Exception as e:
-            print("⚠️ Error loading tags.json:", e)
 
 
 @app.route("/planner")
@@ -811,22 +742,7 @@ def api_selected():
 
     meals = []
     for rid, name, ing_text, linked_recipe in rows:
-        try:
-            if ing_text and ing_text.strip().startswith("["):
-                ingredients = json.loads(ing_text)
-                if isinstance(ingredients, str):
-                    ingredients = json.loads(ingredients)
-            else:
-                text = (ing_text or "").replace(",", "\n")
-                ingredients = [i.strip() for i in text.splitlines() if i.strip()]
-        except Exception:
-            text = (ing_text or "").replace(",", "\n").replace("[", "").replace("]", "").replace('"', "")
-            ingredients = [i.strip() for i in text.splitlines() if i.strip()]
-
-        if isinstance(ingredients, list):
-            ingredients = [str(i).strip() for i in ingredients]
-        else:
-            ingredients = [str(ingredients).strip()]
+        ingredients = parse_recipe_ingredients(ing_text)
 
         # ✅ Prefer external link if available
         if linked_recipe and linked_recipe.startswith("http"):
@@ -1085,24 +1001,20 @@ def api_shopping_list_clear():
 
 
 # === PLANNER SAVE / LOAD / LIST ===
-from datetime import datetime
-import sqlite3, json
-from flask import request, jsonify
-
 def init_planner_table():
-    conn = sqlite3.connect("recipes_v2.db")
-    c = conn.cursor()
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS planner_saves (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            data TEXT NOT NULL,
-            created TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    conn.commit()
-    conn.close()
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS planner_saves (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                data TEXT NOT NULL,
+                created TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
+
+init_db()
 init_planner_table()
 
 
@@ -1118,12 +1030,10 @@ def api_planner_save():
     plan_json = payload.get("plan") or payload
     plan_data = json.dumps(plan_json)
 
-    conn = sqlite3.connect("recipes_v2.db")
-    c = conn.cursor()
-    c.execute("INSERT INTO planner_saves (name, data) VALUES (?, ?)", (plan_name, plan_data))
-    conn.commit()
-    plan_id = c.lastrowid
-    conn.close()
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("INSERT INTO planner_saves (name, data) VALUES (?, ?)", (plan_name, plan_data))
+        plan_id = c.lastrowid
 
     return jsonify({"status": "ok", "id": plan_id, "name": plan_name})
 
@@ -1132,22 +1042,20 @@ def api_planner_save():
 # --- LIST all saved plans ---
 @app.route("/api/planner/list")
 def api_planner_list():
-    conn = sqlite3.connect("recipes_v2.db")
-    c = conn.cursor()
-    c.execute("SELECT id, name, created FROM planner_saves ORDER BY created DESC")
-    rows = [{"id": r[0], "name": r[1], "created": r[2]} for r in c.fetchall()]
-    conn.close()
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("SELECT id, name, created FROM planner_saves ORDER BY created DESC")
+        rows = [{"id": r[0], "name": r[1], "created": r[2]} for r in c.fetchall()]
     return jsonify(rows)
 
 
 # --- LOAD a specific plan ---
 @app.route("/api/planner/load/<int:plan_id>")
 def api_planner_load(plan_id):
-    conn = sqlite3.connect("recipes_v2.db")
-    c = conn.cursor()
-    c.execute("SELECT data FROM planner_saves WHERE id=?", (plan_id,))
-    row = c.fetchone()
-    conn.close()
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("SELECT data FROM planner_saves WHERE id=?", (plan_id,))
+        row = c.fetchone()
 
     if not row:
         return jsonify({"error": "Plan not found"}), 404
@@ -1161,44 +1069,37 @@ def api_planner_load(plan_id):
 @app.route("/api/planner/apply/<int:plan_id>", methods=["POST"])
 def api_planner_apply(plan_id):
     """Replace current shopping_list table with the one from the saved plan."""
-    import json, sqlite3
+    with get_conn() as conn:
+        c = conn.cursor()
 
-    conn = sqlite3.connect("recipes_v2.db")
-    c = conn.cursor()
+        # --- 1️⃣ Load saved plan data ---
+        c.execute("SELECT data FROM planner_saves WHERE id=?", (plan_id,))
+        row = c.fetchone()
+        if not row:
+            return jsonify({"error": "Plan not found"}), 404
 
-    # --- 1️⃣ Load saved plan data ---
-    c.execute("SELECT data FROM planner_saves WHERE id=?", (plan_id,))
-    row = c.fetchone()
-    if not row:
-        conn.close()
-        return jsonify({"error": "Plan not found"}), 404
+        try:
+            plan_data = json.loads(row[0])
+            shopping_list = plan_data.get("shoppingList") or plan_data.get("shopping_list") or []
+        except Exception as e:
+            return jsonify({"error": f"Invalid JSON: {e}"}), 500
 
-    try:
-        plan_data = json.loads(row[0])
-        shopping_list = plan_data.get("shoppingList") or plan_data.get("shopping_list") or []
-    except Exception as e:
-        conn.close()
-        return jsonify({"error": f"Invalid JSON: {e}"}), 500
+        # --- 2️⃣ Clear current list ---
+        c.execute("UPDATE shopping_list SET active = 0")
 
-    # --- 2️⃣ Clear current list ---
-    c.execute("UPDATE shopping_list SET active = 0")
+        # --- 3️⃣ Insert all items from saved plan, reset 'crossed' + clear 'amount' ---
+        for item in shopping_list:
+            name = item.get("name", "").strip()
+            if not name:
+                continue
+            category = item.get("category") or "Other"
+            crossed = 0   # reset all to uncrossed
+            amount = ""   # ✅ clear units for a fresh start
 
-    # --- 3️⃣ Insert all items from saved plan, reset 'crossed' + clear 'amount' ---
-    for item in shopping_list:
-        name = item.get("name", "").strip()
-        if not name:
-            continue
-        category = item.get("category") or "Other"
-        crossed = 0   # reset all to uncrossed
-        amount = ""   # ✅ clear units for a fresh start
-
-        c.execute("""
-            INSERT OR REPLACE INTO shopping_list (name, category, amount, crossed, active, updated_at)
-            VALUES (?, ?, ?, ?, 1, datetime('now'))
-        """, (name, category, amount, crossed))
-
-    conn.commit()
-    conn.close()
+            c.execute("""
+                INSERT OR REPLACE INTO shopping_list (name, category, amount, crossed, active, updated_at)
+                VALUES (?, ?, ?, ?, 1, datetime('now'))
+            """, (name, category, amount, crossed))
 
     return jsonify({"status": "applied", "count": len(shopping_list)})
 
@@ -1208,7 +1109,8 @@ def api_planner_apply(plan_id):
 # ---------------------------
 if __name__ == "__main__":
     init_db()
-    app.run(debug=True, port=5050, host="0.0.0.0")
+    debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
+    app.run(debug=debug_mode, port=5050, host="0.0.0.0")
 
 
 

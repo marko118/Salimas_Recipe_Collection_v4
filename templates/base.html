@@ -16,37 +16,29 @@
     </h1>
   </header>
 
-  
+  <!-- === STICKY TOP BAR (nav + global controls) === -->
+  <div class="sticky-chrome">
+    <nav class="site-nav">
+      <a href="/">Home</a> |
+      <a href="/add">Add</a> |
+      <a href="{{ url_for('admin_tags') }}">Manage Tags</a> |
+      <a href="{{ url_for('planner') }}">Planner <span id="plannerCount">(0)</span></a>
+    </nav>
 
-</body>
-</html>
+    <div id="control-space" class="control-space">
+      {% if request.path == '/' %}
+        <button id="toggleTagsBtn" class="btn-toggle-cloud">☁️ Show Cloud</button>
+      {% endif %}
 
-  <!-- === STICKY NAV (independent) === -->
-  <nav class="site-nav">
-    <a href="/">Home</a> |
-    <a href="/add">Add</a> |
-    <a href="{{ url_for('admin_tags') }}">Manage Tags</a> |
-    <a href="{{ url_for('planner') }}">Planner <span id="plannerCount">(0)</span></a>
-
-  </nav>
-
-  <!-- === GLOBAL CONTROL SPACE (sticky under nav) === -->
-  <div id="control-space"
-     class="control-space"
-     style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0.8rem; padding:0.5rem 1rem; background:var(--background); border-bottom:1px solid rgba(0,0,0,0.1);">
-  
-  {% if request.path == '/' %}
-    <button id="toggleTagsBtn" class="btn-toggle-cloud">☁️ Show Cloud</button>
-  {% endif %}
-  
-  <!-- Edit button now handled inside recipe_detail.html -->
-  <button id="clearSelectedBtn" class="btn-clear">🧹 Clear Selections</button>
-</div>
+      <!-- Edit button handled inside recipe_detail.html -->
+      <button id="clearSelectedBtn" class="btn-clear">🧹 Clear Selections</button>
+    </div>
+  </div>
 
   <!-- === MAIN CONTENT === -->
-  <main>
+  <div class="page-content">
     {% block content %}{% endblock %}
-  </main>
+  </div>
 
   <!-- === FOOTER === -->
   <footer class="site-footer">

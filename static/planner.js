@@ -40,10 +40,11 @@ window.selectingSuggestion = false;
 async function loadShoppingList() {
   try {
     const res = await fetch("/api/shopping_list");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     items = await res.json();   // <— replaces the array, not append
   } catch (err) {
     console.error("Failed to load shopping list:", err);
-    items = [];
+    showToast("⚠️ Couldn't load shopping list", "warn");
   }
   renderShoppingList();
 }
@@ -80,13 +81,23 @@ if (catItems.length === 0) {
         li.dataset.id = i.id;
         li.dataset.category = cat;
 
-        li.innerHTML = `
-          <span class="item-name" style="${i.crossed ? "text-decoration:line-through;opacity:0.6;" : ""}">
-            ${i.name}
-          </span>
-          <input type="text" class="amount-input" data-id="${i.id}" value="${i.amount?.trim() || ""}" placeholder="">
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "item-name";
+        nameSpan.textContent = i.name || "";
+        if (i.crossed) {
+          nameSpan.style.textDecoration = "line-through";
+          nameSpan.style.opacity = "0.6";
+        }
 
-        `;
+        const amountInput = document.createElement("input");
+        amountInput.type = "text";
+        amountInput.className = "amount-input";
+        amountInput.dataset.id = i.id;
+        amountInput.value = i.amount ? i.amount.trim() : "";
+        amountInput.placeholder = "";
+
+        li.appendChild(nameSpan);
+        li.appendChild(amountInput);
         ul.appendChild(li);
       });
     }
@@ -160,9 +171,14 @@ function attachHandlers() {
     };
   });
 
-  // --- update amount field live ---
+  // --- update amount field (debounced to avoid hammering SQLite per keystroke) ---
   document.querySelectorAll(".amount-input").forEach(inp => {
-    inp.oninput = async () => {
+    let saveTimer = null;
+    const saveAmount = async () => {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
       const id = inp.dataset.id;
       const amount = inp.value.trim();
       try {
@@ -175,6 +191,14 @@ function attachHandlers() {
       } catch (err) {
         console.error("Amount update failed:", err);
       }
+    };
+
+    inp.oninput = () => {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveAmount, 350);
+    };
+    inp.onblur = () => {
+      if (saveTimer) saveAmount();
     };
   });
 }
@@ -449,9 +473,15 @@ if (ingredientInput) {
     }
   }
 
+  let suggestTimer = null;
   ingredientInput.addEventListener("input", e => {
     const query = e.target.value.trim();
-    showSuggestions(query);
+    if (suggestTimer) clearTimeout(suggestTimer);
+    if (!query) {
+      suggestBox.hidden = true;
+      return;
+    }
+    suggestTimer = setTimeout(() => showSuggestions(query), 180);
   });
 
   ingredientInput.addEventListener("keydown", async e => {
@@ -799,7 +829,7 @@ function determinePlannerCycle() {
 function getGridDates(startDay, refDate) {
   const gridDays = startDay === "Sunday"
     ? ["Sunday", "Monday", "Tuesday", "Wednesday"]
-    : ["Wednesday", "Thursday", "Friday", "Sunday"];
+    : ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
   const dates = {};
   let base = new Date(refDate);

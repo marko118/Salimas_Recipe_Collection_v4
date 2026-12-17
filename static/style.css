@@ -1,7 +1,8 @@
 /* ===== Global variables ===== */
 :root {
-  --brand: #87d6d4;        /* main blue */
-  --brand-dark: #0a8274;   /* darker blue for hover */
+  --brand: #87d6d4;        /* main aqua */
+  --brand-dark: #0a8274;   /* darker teal for hover & primary actions */
+  --brand-ink: #0c3b36;    /* high-contrast dark teal text on light aqua */
   --background: #f0eedd;   /* light page background */
 }
 
@@ -62,15 +63,40 @@ form textarea {
 /* ===== Buttons ===== */
 button {
   background: var(--brand);
-  color: white;
+  color: var(--brand-ink);
   border: none;
   padding: 0.6rem 1.2rem;
   font-size: 1rem;
+  font-weight: 600;
   border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+button:hover {
+  background: var(--brand-dark);
+  color: #fff;
+}
+
+.btn-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  box-sizing: border-box;
+  background: var(--brand-dark);
+  color: #fff;
+  border: 1px solid var(--brand-dark);
+  padding: 0.45rem 1.1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: background 0.2s ease;
 }
-button:hover { background: var(--brand-dark); }
+.btn-edit:hover {
+  background: #07655a;
+  color: #fff;
+}
 
 /* ===== Delete button ===== */
 .btn-danger {
@@ -232,48 +258,60 @@ button:hover { background: var(--brand-dark); }
 /* ===== Header & Nav ===== */
 .site-header {
   background: var(--brand);
-  color: #fff;
+  color: var(--brand-ink);
   text-align: center;
-  padding: 0.25rem 0;              /* compact vertical height */
+  padding: 0.35rem 0.5rem;
+}
+.site-title {
+  margin: 0.15rem 0;
 }
 .site-title a {
-  color: #fff;
+  color: var(--brand-ink);
   text-decoration: none;
   font-size: 1.8rem;
   line-height: 1.2;
 }
+.site-title a:hover {
+  color: var(--brand-dark);
+}
+
+.sticky-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--background);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+}
 
 .site-nav {
   background: var(--brand);
+  color: var(--brand-ink);
   text-align: center;
-  padding: 0.25rem 0.4rem;
+  padding: 0.55rem 0.4rem;
+  border-bottom: 1px solid rgba(0,0,0,0.1);
 }
 .site-nav a {
-  color: var(--brand-dark);
+  color: var(--brand-ink);
   margin: 0 0.6rem;
   font-weight: 600;
   text-decoration: none;
 }
 .site-nav a:hover {
-  color: #ffeb3b;
+  color: var(--brand-dark);
+  text-decoration: underline;
 }
 
 /* ===== Control Space ===== */
 .control-space {
-  position: sticky;
-  top: 2.6rem;                    /* sits below nav */
-  z-index: 90;
   display: flex;
   justify-content: center;
-  align-items: center;            /* ensures vertical alignment */
+  align-items: center;
   gap: 0.8rem;
   flex-wrap: wrap;
   background: var(--background);
-  padding: 0.35rem 0.6rem;
-  margin: 0 auto 0.4rem;
-  max-width: 900px;
-  border-bottom: 1px solid rgba(0,0,0,0.05);
-  border-radius: 5px;
+  padding: 0.45rem 0.8rem;
+  margin: 0 auto;
+  border-bottom: 1px solid rgba(0,0,0,0.08);
 }
 
 /* --- Shared button look --- */
@@ -283,6 +321,7 @@ button:hover { background: var(--brand-dark); }
   align-items: center;
   justify-content: center;
   height: 40px;
+  box-sizing: border-box;
   line-height: 1;
   font-weight: 600;
   padding: 0.45rem 1rem;
@@ -295,16 +334,18 @@ button:hover { background: var(--brand-dark); }
 /* --- Cloud button --- */
 .btn-toggle-cloud {
   background: var(--brand);
-  color: #fff;
-  position: relative;
-  top: 1px;                      /* slight visual nudge down */
+  color: var(--brand-ink);
+  border-color: var(--brand-dark);
 }
 .btn-toggle-cloud:hover {
   background: var(--brand-dark);
-  transform: scale(1.05);
+  color: #fff;
+  transform: scale(1.03);
 }
 .btn-toggle-cloud.active {
-  background: #00b35f;
+  background: #008a49;
+  color: #fff;
+  border-color: #008a49;
 }
 
 /* --- Clear button --- */
@@ -353,18 +394,19 @@ main.homepage {
   box-shadow: none;
 }
 .search-section {
-  margin: 0.2rem 0 0.4rem;
+  margin: 0.6rem 0 0.6rem;
   padding: 0;
   text-align: center;
 }
 .search-input {
   width: 100%;
-  max-width: 400px;
-  padding: 0.55rem 8rem;
+  max-width: 520px;
+  padding: 0.6rem 1rem;
   font-size: 1rem;
   border-radius: 8px;
   border: 1px solid #bbb;
   background: #fff;
+  box-sizing: border-box;
 }
 .search-input:focus {
   border-color: var(--brand-dark);
@@ -382,44 +424,25 @@ main.homepage {
 }
 .tag-btn {
   background: var(--brand);
-  color: white;
+  color: var(--brand-ink);
   border: 1px solid var(--brand-dark);
   border-radius: 18px;
-  padding: 0.35rem 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 500;
+  padding: 0.4rem 0.95rem;
+  font-size: 0.92rem;
+  font-weight: 600;
   cursor: pointer;
-  
-  transition: all 0.25s ease;
+  transition: all 0.2s ease;
 }
 .tag-btn:hover {
   background: var(--brand-dark);
+  color: #fff;
   border-color: var(--brand-dark);
   transform: translateY(-1px);
-  
 }
 .tag-btn.active {
   background: var(--brand-dark);
   color: #fff;
   border-color: var(--brand-dark);
-  
-}
-.btn-toggle-cloud {
-  background: var(--brand);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  padding: 0.5rem 1.1rem;
-  cursor: pointer;
-  font-weight: 600;
-  transition: background 0.2s ease, transform 0.1s ease;
-}
-.btn-toggle-cloud:hover {
-  background: var(--brand-dark);
-  transform: scale(1.05);
-}
-.btn-toggle-cloud.active {
-  background: #00b35f;
 }
 
 
@@ -496,32 +519,25 @@ main.homepage {
   width: 100%;
   border-radius: 8px;
 }
-/* === Sticky Quick Access (Homepage only) === */
+/* === Quick Access (scrolls naturally to avoid sticky bleed-through) === */
 .homepage .quick-tags {
-  position: sticky;
-  top: 5.4rem; /* below nav + control */
-  z-index: 80;
   background: var(--background);
-  padding: 0.4rem 0.5rem;
-  
+  padding: 0.4rem 0.25rem;
   border-radius: 6px;
 }
 
-/* === Global Sticky Navigation + Control Space === */
-.site-title { 
-  position: static; 
-}
-
-.site-nav {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: var(--brand);
-  color: var(--brand-dark);
-  text-align: center;                 /* ✅ center links */
-  padding: 0.6rem 0;                  /* slightly taller for breathing room */
-  border-bottom: 1px solid rgba(0,0,0,0.1);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);  /* subtle depth */
+@media (max-width: 650px) {
+  .recipe-detail {
+    padding: 1rem 1.1rem;
+  }
+  .recipe-detail .ingredients-column {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .site-nav a {
+    margin: 0 0.35rem;
+    font-size: 0.95rem;
+  }
 }
 /* ===== Select Dish Button (Recipe Detail Page) ===== */
 
@@ -566,16 +582,18 @@ main.homepage {
 .select-dish-btn.selected .icon {
   color: #00b35f;
 }
-/* === Hide Clear Selections bar on Planner page === */
-body[data-page="planner"] #clearSelectedBtn {
-  display: none !important;              /* hides the button itself */
+/* === Hide Clear Selections where not relevant === */
+body[data-page="planner"] #clearSelectedBtn,
+body[data-page="add_recipe"] #clearSelectedBtn,
+body[data-page="edit_recipe"] #clearSelectedBtn,
+body[data-page="admin_tags"] #clearSelectedBtn {
+  display: none !important;
 }
 
-/* === Remove the control-space bar & line spacing on Planner page === */
-body[data-page="planner"] .control-space {
-  border-bottom: none !important;        /* remove the faint divider line */
-  margin-bottom: 0 !important;           /* reclaim vertical space */
-  padding-bottom: 0 !important;
+/* === Remove empty control-space bar on Planner & Edit pages === */
+body[data-page="planner"] .control-space,
+body[data-page="edit_recipe"] #control-space {
+  display: none !important;
 }
 
 
