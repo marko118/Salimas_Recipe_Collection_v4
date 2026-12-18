@@ -112,8 +112,70 @@ const updateMealCount = () => {
     });
   </script>
 
-  <!-- === TAG CLOUD TOGGLE === -->
+  <!-- === TAG CLOUD TOGGLE + SCREEN WAKE LOCK HELPER === -->
   <script>
+    window.setupWakeLockButton = function (btn) {
+      if (!btn) return;
+      let wakeLock = null;
+      let active = false;
+
+      const updateUI = () => {
+        btn.classList.toggle("awake-on", active);
+        btn.textContent = active ? "🔆 Awake: ON" : "🌙 Keep Awake";
+      };
+
+      const acquire = async () => {
+        if (!("wakeLock" in navigator)) {
+          alert("Keep Screen Awake isn't supported in this browser (works on HTTPS in Safari 16.4+ / Chrome).");
+          active = false;
+          updateUI();
+          return;
+        }
+        try {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => {
+            if (document.visibilityState === "visible") {
+              active = false;
+              updateUI();
+            }
+          });
+        } catch (err) {
+          console.warn("Wake Lock failed:", err);
+          active = false;
+          updateUI();
+        }
+      };
+
+      const release = async () => {
+        if (wakeLock) {
+          try { await wakeLock.release(); } catch {}
+          wakeLock = null;
+        }
+      };
+
+      btn.addEventListener("click", async () => {
+        if (!window.isSecureContext) {
+          alert("Keep Screen Awake requires HTTPS — it will work automatically on salimasrecipes.com (and localhost).");
+          return;
+        }
+        active = !active;
+        updateUI();
+        if (active) {
+          await acquire();
+        } else {
+          await release();
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (active && document.visibilityState === "visible") {
+          acquire();
+        }
+      });
+
+      updateUI();
+    };
+
     document.addEventListener("DOMContentLoaded", () => {
       const btn   = document.getElementById("toggleTagsBtn");
       const cloud = document.getElementById("tagCloudContainer");

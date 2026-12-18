@@ -934,3 +934,159 @@ body.checklist-mode .amount-input:focus {
   outline: none;
 }
 
+/* === Load Saved Plan Modal === */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3500;
+  padding: 1rem;
+}
+
+.modal-backdrop[hidden] {
+  display: none !important;
+}
+
+.modal-card {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  width: 100%;
+  max-width: 480px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1.2rem;
+  background: var(--brand, #87d6d4);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.modal-header h3 {
+  margin: 0;
+  color: var(--brand-ink, #0c3b36);
+  font-size: 1.15rem;
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--brand-ink, #0c3b36);
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #000;
+}
+
+.saved-plans-list {
+  padding: 0.8rem 1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.modal-empty {
+  text-align: center;
+  color: #666;
+  margin: 1rem 0;
+}
+
+.saved-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.saved-plan-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.saved-plan-info strong {
+  color: #1a2c5b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-plan-date {
+  font-size: 0.82rem;
+  color: #666;
+}
+
+.saved-plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.plan-load-btn {
+  background: var(--brand-dark, #0a8274);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-load-btn:hover {
+  background: #07655a;
+}
+
+.plan-delete-btn {
+  background: #fff;
+  color: #b71c1c;
+  border: 1px solid #d32f2f;
+  border-radius: 6px;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.plan-delete-btn:hover {
+  background: #ffebee;
+  color: #8e0000;
+}
+
+/* Keep Wake Lock button styled distinctly & visible in Checklist Mode */
+.planner-controls button.wake-lock-btn {
+  background: #fff;
+  color: var(--brand-dark, #0a8274);
+  border: 1.5px solid var(--brand-dark, #0a8274);
+}
+
+.planner-controls button.wake-lock-btn:hover {
+  background: #e6f7f5;
+  color: var(--brand-ink, #0c3b36);
+}
+
+.planner-controls button.wake-lock-btn.awake-on {
+  background: #008a49;
+  color: #fff;
+  border-color: #008a49;
+}
+
+

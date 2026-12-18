@@ -139,16 +139,27 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // --- Move Edit button into control-space ---
+  // --- Move Edit + Keep Screen Awake buttons into control-space ---
   const controlSpace = document.getElementById("control-space");
+  const clearBtn = document.getElementById("clearSelectedBtn");
   if (controlSpace && !document.getElementById("editBtn")) {
     const editBtn = document.createElement("a");
     editBtn.id = "editBtn";
     editBtn.href = "{{ url_for('edit_recipe', recipe_id=id) }}";
     editBtn.className = "btn-edit";
     editBtn.textContent = "✏️ Edit";
-    const clearBtn = document.getElementById("clearSelectedBtn");
     controlSpace.insertBefore(editBtn, clearBtn);
+  }
+  if (controlSpace && !document.getElementById("wakeLockBtn")) {
+    const wakeBtn = document.createElement("button");
+    wakeBtn.id = "wakeLockBtn";
+    wakeBtn.type = "button";
+    wakeBtn.className = "btn-clear wake-lock-btn";
+    wakeBtn.textContent = "🌙 Keep Awake";
+    controlSpace.insertBefore(wakeBtn, clearBtn);
+    if (typeof window.setupWakeLockButton === "function") {
+      window.setupWakeLockButton(wakeBtn);
+    }
   }
 });
 </script>

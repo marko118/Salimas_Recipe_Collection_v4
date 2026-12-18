@@ -156,7 +156,17 @@ def init_db():
                 except Exception as e:
                     print(f"⚠️ Skipped adding {col}: {e}")
 
-        # --- shopping_list table ---
+        # --- meal_plan table ---
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS meal_plan (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slot TEXT,
+                recipe TEXT,
+                link TEXT,
+                updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
         c.execute("""
             CREATE TABLE IF NOT EXISTS shopping_list (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -792,7 +802,9 @@ def api_selected():
 
 @app.route("/api/meal_plan", methods=["GET"])
 def api_get_meal_plan():
-    rows = query_db("SELECT slot, recipe, link FROM meal_plan ORDER BY slot;")
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT slot, recipe, link FROM meal_plan ORDER BY id;").fetchall()
     return jsonify([dict(r) for r in rows])
 
 @app.route("/api/meal_plan", methods=["POST"])
@@ -801,30 +813,32 @@ def api_save_meal_plan():
     if not isinstance(data, list):
         return jsonify({"error": "Invalid data"}), 400
 
-    db = get_db()
-    db.execute("DELETE FROM meal_plan;")
-    for slot in data:
-        db.execute(
-            "INSERT INTO meal_plan (slot, recipe, link, updated) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
-            (
-                slot.get("slot", ""),
-                slot.get("recipe", ""),
-                slot.get("link", ""),
-            ),
-        )
-    db.commit()
+    with get_conn() as conn:
+        conn.execute("DELETE FROM meal_plan;")
+        for slot in data:
+            slot_key = str(slot.get("slot", "")).strip()
+            recipe_val = str(slot.get("recipe", "")).strip()
+            link_val = str(slot.get("link", "")).strip()
+            if not slot_key:
+                continue
+            conn.execute(
+                "INSERT INTO meal_plan (slot, recipe, link, updated) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+                (slot_key, recipe_val, link_val),
+            )
     return jsonify({"ok": True})
 
 # === DAKboard-compatible Meal Plan Feed ===
 @app.route("/feed/mealplan")
 def feed_mealplan():
-    rows = query_db("SELECT slot, recipe FROM meal_plan ORDER BY slot;")
-    if not rows:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT slot, recipe FROM meal_plan ORDER BY id;").fetchall()
+    visible = [r for r in rows if not str(r["slot"] or "").startswith("_") and (r["recipe"] or "").strip()]
+    if not visible:
         return "No meal plan found.", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
     lines = []
-    for r in rows:
-        # slot looks like "sun_dinner" → turn into "Sun Dinner"
+    for r in visible:
         parts = r["slot"].split("_", 1)
         if len(parts) == 2:
             day, meal = parts
@@ -1056,6 +1070,18 @@ def api_planner_load(plan_id):
         return jsonify(json.loads(row[0]))
     except Exception as e:
         return jsonify({"error": f"Invalid JSON: {e}"}), 500
+
+# --- DELETE a saved plan ---
+@app.route("/api/planner/<int:plan_id>", methods=["DELETE"])
+def api_planner_delete(plan_id):
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("DELETE FROM planner_saves WHERE id=?", (plan_id,))
+        deleted = c.rowcount
+    if not deleted:
+        return jsonify({"error": "Plan not found"}), 404
+    return jsonify({"status": "deleted", "id": plan_id})
+
 
 # --- APPLY a saved plan to the live shopping_list table ---
 @app.route("/api/planner/apply/<int:plan_id>", methods=["POST"])

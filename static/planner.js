@@ -540,8 +540,11 @@ if (clearMealPlanBtn) {
       clearMealPlanBtn.textContent = "Clearing...";
       clearMealPlanBtn.disabled = true;
 
-      // 1️⃣ Remove saved plan from localStorage
+      // 1️⃣ Remove saved plan from localStorage & shared DB
       localStorage.removeItem("salimaMealPlan");
+      if (typeof window.clearMealPlanRemote === "function") {
+        await window.clearMealPlanRemote();
+      }
 
       // 2️⃣ Clear the visual grid
       const grid = document.getElementById("mealGridContainer");
@@ -601,83 +604,156 @@ if (saveBtn) {
 
 
 /* ===============================
-   Load Planner button
+   Load Planner modal (clickable list + delete)
    =============================== */
-if (loadBtn) {
-  loadBtn.onclick = async () => {
-    try {
-      // 1️⃣ Fetch list of saved plans
-      const res = await fetch("/api/planner/list");
-      const plans = await res.json();
+const loadPlanModal = document.getElementById("loadPlanModal");
+const loadPlanList = document.getElementById("loadPlanList");
+const closeLoadModalBtn = document.getElementById("closeLoadModalBtn");
 
-      if (!plans.length) {
-        showToast("No saved plans found", "warn");
-        return;
-      }
-
-      // 2️⃣ Ask user which plan to load
-      const names = plans
-        .map(p => `${p.id}: ${p.name} (${p.created.slice(0, 16)})`)
-        .join("\n");
-      const choice = prompt(
-        `Enter the ID of the plan to load:\n\n${names}`
-      );
-      if (!choice) return;
-
-      // 3️⃣ Fetch and load the chosen plan
-const loadRes = await fetch(`/api/planner/load/${choice.trim()}`);
-if (!loadRes.ok) throw new Error(await loadRes.text());
-const planData = await loadRes.json();
-
-console.log("Loaded plan:", planData);
-
-// 🧩 Apply the shopping list to the live DB (so it persists)
-await fetch(`/api/planner/apply/${choice.trim()}`, { method: "POST" });
-
-// 🧩 Then reload the shopping list from DB
-await loadShoppingList();
-
-// === Apply loaded plan data to UI (supports old + new formats) ===
-if (!planData || Object.keys(planData).length === 0) {
-  showToast("⚠️ This saved plan is empty", "warn");
-  return;
+function closeLoadPlanModal() {
+  if (loadPlanModal) loadPlanModal.hidden = true;
 }
-// 🔄 Reset ingredient exclusions when loading a saved plan
-localStorage.removeItem("salimaPlannerV3_excluded");
 
-      // 🧩 Normalize key names (old vs new)
-      const shoppingList = planData.shoppingList || planData.shopping_list || [];
-      const mealHTML = planData.mealPlanHTML || planData.meal_plan || "";
-      const recipes = planData.recipes || [];
+async function applySavedPlan(planId) {
+  try {
+    const loadRes = await fetch(`/api/planner/load/${planId}`);
+    if (!loadRes.ok) throw new Error(await loadRes.text());
+    const planData = await loadRes.json();
 
-      // 1️⃣ Restore shopping list
-      if (Array.isArray(shoppingList) && shoppingList.length > 0) {
-        items = shoppingList;
-        renderShoppingList();
+    await fetch(`/api/planner/apply/${planId}`, { method: "POST" });
+    await loadShoppingList();
+
+    if (!planData || Object.keys(planData).length === 0) {
+      showToast("⚠️ This saved plan is empty", "warn");
+      return;
+    }
+
+    localStorage.removeItem("salimaPlannerV3_excluded");
+
+    const shoppingList = planData.shoppingList || planData.shopping_list || [];
+    const mealHTML = planData.mealPlanHTML || planData.meal_plan || "";
+    const recipes = planData.recipes || [];
+
+    if (Array.isArray(shoppingList) && shoppingList.length > 0) {
+      await loadShoppingList();
+    }
+
+    if (Array.isArray(recipes) && recipes.length > 0) {
+      localStorage.setItem("selectedRecipes", JSON.stringify(recipes));
+      if (typeof loadSelectedRecipes === "function") {
+        await loadSelectedRecipes();
       }
+      if (window.updateMealCount) window.updateMealCount();
+    }
 
-      // 2️⃣ Restore recipes + ingredients
-      if (Array.isArray(recipes) && recipes.length > 0) {
-        localStorage.setItem("selectedRecipes", JSON.stringify(recipes));
-        if (typeof loadSelectedRecipes === "function") {
-          await loadSelectedRecipes();
-        } else {
-          console.warn("planner_recipes.js not yet loaded");
+    if (mealHTML) {
+      const grid = document.getElementById("mealGridContainer");
+      if (grid) {
+        grid.innerHTML = mealHTML;
+        if (typeof window.syncMealPlanFromDOM === "function") {
+          await window.syncMealPlanFromDOM();
         }
       }
-
-      // 3️⃣ Restore meal plan grid (AFTER everything else)
-      if (mealHTML) {
-        const grid = document.getElementById("mealGridContainer");
-        if (grid) grid.innerHTML = mealHTML;
-      }
-      localStorage.setItem("lastLoadedPlan", JSON.stringify(planData));
-      showToast(`✅ "${planData.planName || planData.name || "Meal Plan"}" loaded`, "success");
-    } catch (err) {
-      console.error("Load failed:", err);
-      showToast("⚠️ Couldn't load plan", "warn");
     }
-  };
+
+    localStorage.setItem("lastLoadedPlan", JSON.stringify(planData));
+    closeLoadPlanModal();
+    showToast(`✅ "${planData.planName || planData.name || "Meal Plan"}" loaded`, "success");
+  } catch (err) {
+    console.error("Load failed:", err);
+    showToast("⚠️ Couldn't load plan", "warn");
+  }
+}
+
+async function openLoadPlanModal() {
+  if (!loadPlanModal || !loadPlanList) return;
+  loadPlanList.innerHTML = '<p class="modal-empty">Loading saved plans…</p>';
+  loadPlanModal.hidden = false;
+
+  try {
+    const res = await fetch("/api/planner/list");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const plans = await res.json();
+
+    loadPlanList.innerHTML = "";
+    if (!plans.length) {
+      loadPlanList.innerHTML = '<p class="modal-empty">No saved plans yet. Click "Save Planner" to create one.</p>';
+      return;
+    }
+
+    plans.forEach(p => {
+      const row = document.createElement("div");
+      row.className = "saved-plan-row";
+
+      const info = document.createElement("div");
+      info.className = "saved-plan-info";
+
+      const title = document.createElement("strong");
+      title.textContent = p.name || `Plan #${p.id}`;
+
+      const date = document.createElement("span");
+      date.className = "saved-plan-date";
+      date.textContent = (p.created || "").slice(0, 16);
+
+      info.appendChild(title);
+      info.appendChild(date);
+
+      const actions = document.createElement("div");
+      actions.className = "saved-plan-actions";
+
+      const loadOneBtn = document.createElement("button");
+      loadOneBtn.type = "button";
+      loadOneBtn.className = "plan-load-btn";
+      loadOneBtn.textContent = "Load";
+      loadOneBtn.onclick = () => applySavedPlan(p.id);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "plan-delete-btn";
+      delBtn.textContent = "🗑️";
+      delBtn.title = "Delete saved plan";
+      delBtn.onclick = async () => {
+        if (!confirm(`Delete saved plan "${p.name}"?`)) return;
+        try {
+          const dres = await fetch(`/api/planner/${p.id}`, { method: "DELETE" });
+          if (!dres.ok) throw new Error(await dres.text());
+          row.remove();
+          showToast(`🗑️ Deleted "${p.name}"`, "warn");
+          if (!loadPlanList.children.length) {
+            loadPlanList.innerHTML = '<p class="modal-empty">No saved plans remaining.</p>';
+          }
+        } catch (err) {
+          console.error("Delete plan failed:", err);
+          showToast("⚠️ Couldn't delete plan", "warn");
+        }
+      };
+
+      actions.appendChild(loadOneBtn);
+      actions.appendChild(delBtn);
+
+      row.appendChild(info);
+      row.appendChild(actions);
+      loadPlanList.appendChild(row);
+    });
+  } catch (err) {
+    console.error("Failed to list plans:", err);
+    loadPlanList.innerHTML = '<p class="modal-empty">⚠️ Could not load saved plans.</p>';
+  }
+}
+
+if (loadBtn) {
+  loadBtn.onclick = openLoadPlanModal;
+}
+if (closeLoadModalBtn) {
+  closeLoadModalBtn.onclick = closeLoadPlanModal;
+}
+if (loadPlanModal) {
+  loadPlanModal.addEventListener("click", e => {
+    if (e.target === loadPlanModal) closeLoadPlanModal();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !loadPlanModal.hidden) closeLoadPlanModal();
+  });
 }
 
 
@@ -862,4 +938,10 @@ if (checklistToggleBtn) {
 /* ===============================
    12. Init
    =============================== */
-document.addEventListener("DOMContentLoaded", loadShoppingList);
+document.addEventListener("DOMContentLoaded", () => {
+  loadShoppingList();
+  const wakeBtn = document.getElementById("wakeLockBtn");
+  if (wakeBtn && typeof window.setupWakeLockButton === "function") {
+    window.setupWakeLockButton(wakeBtn);
+  }
+});

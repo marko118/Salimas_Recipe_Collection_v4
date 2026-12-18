@@ -8,8 +8,9 @@
   <!-- === Search + Tag Cloud Toggle Row === -->
 <section class="search-section">
   <form action="{{ url_for('search') }}" method="get" class="search-form">
-    <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search recipes..." class="search-input">
+    <input type="text" name="q" id="recipeSearchInput" value="{{ request.args.get('q', '') }}" placeholder="Search recipes..." autocomplete="off" class="search-input">
   </form>
+  <div id="liveFilterHint" class="live-filter-hint" hidden></div>
 </section>
 
 
@@ -118,6 +119,33 @@
       localStorage.setItem("selectedRecipes", JSON.stringify(stored));
       if (window.updateMealCount) window.updateMealCount();
     });
+
+    // Live as-you-type filter (Enter still runs full server search across ingredients & tags)
+    const searchInput = document.getElementById("recipeSearchInput");
+    const filterHint = document.getElementById("liveFilterHint");
+    const recipeRows = Array.from(document.querySelectorAll(".recipe-listing .recipe-row"));
+    if (searchInput && recipeRows.length) {
+      const applyLiveFilter = () => {
+        const term = searchInput.value.trim().toLowerCase();
+        if (!term) {
+          recipeRows.forEach(row => { row.style.display = ""; });
+          if (filterHint) filterHint.hidden = true;
+          return;
+        }
+        let shown = 0;
+        recipeRows.forEach(row => {
+          const title = (row.querySelector("strong")?.textContent || "").toLowerCase();
+          const match = title.includes(term);
+          row.style.display = match ? "" : "none";
+          if (match) shown++;
+        });
+        if (filterHint) {
+          filterHint.textContent = `Showing ${shown} of ${recipeRows.length} titles — press Enter to also search ingredients & tags`;
+          filterHint.hidden = false;
+        }
+      };
+      searchInput.addEventListener("input", applyLiveFilter);
+    }
   });
 </script>
 

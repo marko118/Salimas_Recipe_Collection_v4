@@ -596,5 +596,18 @@ body[data-page="edit_recipe"] #control-space {
   display: none !important;
 }
 
+/* === Live search hint & Wake Lock active state === */
+.live-filter-hint {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.wake-lock-btn.awake-on {
+  background: #008a49 !important;
+  color: #fff !important;
+  border-color: #008a49 !important;
+}
+
 
 
