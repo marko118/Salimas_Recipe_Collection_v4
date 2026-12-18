@@ -84,9 +84,10 @@
       {% if tags_dict %}
         <div class="tag-groups" style="display:flex;flex-wrap:wrap;gap:1rem;">
           {% for group_name, tag_list in tags_dict.items() %}
+            {% if group_name != "Quick Access" %}
             <fieldset style="border:1px solid #ddd;border-radius:8px;
                              padding:0.8rem;min-width:200px;flex:1;">
-              <legend style="font-weight:600;">{{ group_name }}</legend>
+              <legend style="font-weight:600;">{% if group_name|lower == "chef" %}Source{% else %}{{ group_name }}{% endif %}</legend>
               <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
                 {% for t in tag_list %}
                   <label style="cursor:pointer;">
@@ -100,6 +101,7 @@
                 {% endfor %}
               </div>
             </fieldset>
+            {% endif %}
           {% endfor %}
         </div>
       {% else %}

@@ -55,14 +55,20 @@
 
       <!-- === Tags === -->
       <h3 style="margin-top:1rem;">Tags</h3>
-      {% set current_tags = (tags or "").split(",") %}
+      {% set current_tags = [] %}
+      {% for ct in (tags or "").replace("[", "").replace("]", "").replace('"', "").split(",") %}
+        {% if ct.strip() %}
+          {% set _ = current_tags.append(ct.strip().lower()) %}
+        {% endif %}
+      {% endfor %}
       <div class="tag-groups" style="display:flex; flex-wrap:wrap; gap:1rem;">
         {% for group_name, tag_list in tags_dict.items() %}
+          {% if group_name != "Quick Access" %}
           <fieldset style="border:1px solid #ddd; border-radius:8px; padding:0.8rem; min-width:200px; flex:1;">
-            <legend style="font-weight:600;">{{ group_name }}</legend>
+            <legend style="font-weight:600;">{% if group_name|lower == "chef" %}Source{% else %}{{ group_name }}{% endif %}</legend>
             <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
               {% for t in tag_list %}
-                {% set checked = t in current_tags %}
+                {% set checked = t.lower() in current_tags %}
                 <label style="cursor:pointer;">
                   <input type="checkbox" name="tags" value="{{ t }}" {% if checked %}checked{% endif %} style="display:none;">
                   <span class="tag-pill" style="
@@ -81,6 +87,7 @@
               {% endfor %}
             </div>
           </fieldset>
+          {% endif %}
         {% endfor %}
       </div>
     </form>

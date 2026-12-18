@@ -1,63 +1,75 @@
 {
+  "Quick Access": [
+    "Favourites",
+    "Quick",
+    "One-Pot / Traybake",
+    "Slow cooker",
+    "Vegetarian",
+    "To try...",
+    "Shopping List"
+  ],
   "Ingredients": [
     "Beef",
     "Pork",
     "Chicken",
     "Lamb",
     "Turkey",
-    "Vegetarian",
-    "Rice",
-    "Pasta",
     "Fish",
     "Salmon",
     "Seafood",
-    "Avocado",
-    "Cheese",
-    "Fish & Seafood",
-    "Pork & Other",
-    "Noodles"
+    "Vegetarian",
+    "Rice",
+    "Pasta",
+    "Noodles",
+    "Cheese"
   ],
   "Type": [
     "Main",
+    "Starter",
     "Side",
     "Salad",
     "Soup",
     "Bread",
-    "Dessert",
     "Brunch",
     "Sauce",
+    "Dessert",
+    "Cake",
     "Baked",
     "Curry",
     "Stir-fry",
     "Wrap",
-    "Cake"
+    "Snacks"
+  ],
+  "Cuisine": [
+    "Indian",
+    "Thai",
+    "Mexican",
+    "Italian",
+    "Chinese",
+    "Middle Eastern",
+    "Greek"
   ],
   "Other": [
-    "Slow cooker",
+    "Midweek",
     "Quick",
     "Easy",
-    "Tricky",
-    "Overnight",
-    "Large group",
-    "To try..."
-  ],
-  "Occasion": [
-    "Christmas",
-    "Chinese",
-    "Sunday"
-  ],
-  "Quick Access": [
+    "One-Pot / Traybake",
+    "Slow cooker",
+    "Batch Cook",
+    "BBQ",
+    "Sunday",
     "Favourites",
-    "Easy Lunch",
-    "Snacks",
+    "To try...",
     "Shopping List"
   ],
   "Chef": [
-    "nagi",
-    "bbc good food",
-    "jamie oliver",
-    "hairy bikers",
-    "olive magazine",
-    "taming twins"
+    "Nagi",
+    "BBC Good Food",
+    "Olive Magazine",
+    "Jamie Oliver",
+    "Hairy Bikers",
+    "Taming Twins",
+    "Cookie & Kate",
+    "Ottolenghi"
   ]
 }

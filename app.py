@@ -363,67 +363,44 @@ def recipe_score(query: str, name: str, ingredients: str, method: str) -> float:
     return 1.0 if lexical_hit(query, name, ingredients, method) else 0.0
 
 def get_tag_cloud():
-    """Return a dict of {tag: count} for all recipes, cleaned and normalized."""
+    """Return sorted [(tag, count), ...] for all recipes, preserving canonical tag names."""
     with get_conn() as conn:
         c = conn.cursor()
         c.execute("SELECT tags FROM recipes")
         rows = c.fetchall()
 
+    # Map lowercase -> canonical display casing from tags.json
+    canonical = {}
+    for group_tags in load_tags_json().values():
+        if isinstance(group_tags, list):
+            for t in group_tags:
+                t_clean = str(t).strip()
+                if t_clean:
+                    canonical[t_clean.lower()] = t_clean
+
     all_tags = []
-
-    # Common normalizations / synonyms
-    normalize_map = {
-        "soups": "soup",
-        "salads": "salad",
-        "fish & seafood": "seafood",
-        "seafood & fish": "seafood",
-        "pasta dishes": "pasta",
-        "curries": "curry",
-        "desserts": "dessert",
-        "cakes": "cake",
-        "cookies": "cookie",
-        "breads": "bread",
-    }
-
-    for row in rows:
-        raw = row[0]
+    for (raw,) in rows:
         if not raw:
             continue
-
-        tags = []
-
-        # --- Try JSON decode first ---
-        if raw.strip().startswith("["):
+        raw_s = raw.strip()
+        if raw_s.startswith("["):
             try:
-                decoded = json.loads(raw)
-                if isinstance(decoded, list):
-                    tags = decoded
-                elif isinstance(decoded, str):
-                    tags = [decoded]
+                decoded = json.loads(raw_s)
+                tags = decoded if isinstance(decoded, list) else [str(decoded)]
             except Exception:
-                cleaned = raw.strip("[]'\" ")
-                tags = re.split(r"[,;]", cleaned)
+                tags = re.split(r"[,;]", raw_s.strip("[]'\" "))
         else:
-            tags = re.split(r"[,;]", raw)
+            tags = re.split(r"[,;]", raw_s)
 
-        # --- Normalize ---
-        cleaned_tags = []
         for t in tags:
-            t = re.sub(r'[^a-zA-Z0-9 &-]', '', t).strip().lower()
-            if not t:
+            t_clean = str(t).strip().strip("'\"")
+            if not t_clean:
                 continue
-            # singularize simple plurals (quick heuristic)
-            if t.endswith("s") and len(t) > 3:
-                t = t[:-1]
-            # apply synonym map
-            if t in normalize_map:
-                t = normalize_map[t]
-            cleaned_tags.append(t)
-
-        all_tags.extend(cleaned_tags)
+            display = canonical.get(t_clean.lower(), t_clean)
+            all_tags.append(display)
 
     counts = Counter(all_tags)
-    return sorted(counts.items(), key=lambda x: x[0])
+    return sorted(counts.items(), key=lambda x: x[0].lower())
 
 
 # ---------------------------
@@ -488,12 +465,19 @@ def add_recipe():
         image_url = request.form.get("image_url", "").strip()
         linked_recipe = request.form.get("linked_recipe", "").strip()
         notes = request.form.get("notes", "").strip()
-        # gather tags from checkboxes + free text
+        # gather tags from checkboxes + free text (deduplicated)
         chosen = request.form.getlist("tags")
         extras = request.form.get("extra_tags", "").strip()
         if extras:
             chosen.extend([t.strip() for t in extras.split(",") if t.strip()])
-        tags = ",".join(chosen)
+        deduped = []
+        seen = set()
+        for t in chosen:
+            t_clean = t.strip()
+            if t_clean and t_clean.lower() not in seen:
+                deduped.append(t_clean)
+                seen.add(t_clean.lower())
+        tags = ",".join(deduped)
 
         if name:
             new_id = add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe, notes)
@@ -528,7 +512,15 @@ def edit_recipe(recipe_id):
         ingredients = request.form["ingredients"]
         method = request.form["method"]
         image_url = request.form.get("image_url", "")
-        tags = ",".join(request.form.getlist("tags"))
+        chosen = request.form.getlist("tags")
+        deduped = []
+        seen = set()
+        for t in chosen:
+            t_clean = t.strip()
+            if t_clean and t_clean.lower() not in seen:
+                deduped.append(t_clean)
+                seen.add(t_clean.lower())
+        tags = ",".join(deduped)
         linked_recipe = request.form.get("linked_recipe", "")
         notes = request.form.get("notes", "")
 
