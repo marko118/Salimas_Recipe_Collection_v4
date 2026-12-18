@@ -340,9 +340,9 @@ if (ingredientInput) {
 
 
 /* ===============================
-   6. Add new item (de-dupe safe)
+   6. Add new item (de-dupe safe + optional amount)
    =============================== */
-async function addNewItem(name, category) {
+async function addNewItem(name, category, amount = "") {
   try {
     // Normalize name
     const lower = name.toLowerCase().trim();
@@ -356,7 +356,7 @@ async function addNewItem(name, category) {
     const res = await fetch("/api/shopping_list", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, category })
+      body: JSON.stringify({ name, category, amount })
     });
 
     if (!res.ok) {
@@ -380,13 +380,17 @@ async function addNewItem(name, category) {
         name: data.name || name,
         category: data.category || category || "Other",
         crossed: false,
-        amount: "",
+        amount: data.amount ?? amount ?? "",
         active: true
       });
     } else {
       items = items.map(i =>
         i.id === data.id
-          ? { ...i, category: data.category || i.category }
+          ? {
+              ...i,
+              category: data.category || i.category,
+              amount: data.amount !== undefined ? data.amount : i.amount
+            }
           : i
       );
     }
@@ -793,13 +797,39 @@ if (generateBtn) {
    10. Category detection
    =============================== */
 const KEYMAP = {
-  "Dairy & Eggs": ["milk","cheese","cream","butter","yog","egg"],
-  "Produce": ["apple","banana","tomato","onion","pepper","carrot","potato","garlic","lettuce","spinach","herb","lemon","lime","mushroom","broccoli"],
-  "Meat & Fish": ["chicken","beef","lamb","ham","bacon","pork","turkey","fish","salmon","tuna","sausage","mince"],
+  "Dairy & Eggs": [
+    "milk","cheese","cream","butter","yogurt","yoghurt","egg","eggs","parmesan",
+    "cheddar","mozzarella","feta","ricotta","paneer","halloumi","mascarpone","buttermilk"
+  ],
+  "Produce": [
+    "apple","apples","banana","bananas","tomato","tomatoes","onion","onions","shallot","shallots",
+    "eschallot","eschallots","pepper","peppers","chilli","chillies","chili","carrot","carrots",
+    "potato","potatoes","garlic","lettuce","spinach","herb","herbs","lemon","lemons","lime","limes",
+    "clementine","clementines","orange","mushroom","mushrooms","broccoli","cauliflower","cabbage",
+    "celery","courgette","courgettes","celeriac","cucumber","avocado","ginger","galangal",
+    "lemongrass","coriander","basil","parsley","thyme","rosemary","mint","dill","sage","spring onion",
+    "salad","leaves","beans","peas","asparagus","aubergine","eggplant","butternut","squash","kale",
+    "sprouts","samphire","sweet potato","radish"
+  ],
+  "Meat & Fish": [
+    "chicken","beef","steak","lamb","ham","bacon","pork","turkey","fish","salmon","tuna",
+    "sausage","sausages","mince","cod","haddock","tilapia","trout","prawn","prawns","shrimp",
+    "crab","salami","chorizo","ribs","kofta","seafood"
+  ],
   "Frozen": ["frozen","peas","ice","chips","sweetcorn","berries","pizza"],
-  "Pantry": ["bread","rice","pasta","oil","salt","flour","spice","sugar","sauce","tin","jar","stock","broth","cereal"],
-  "Snacks & Drinks": ["crisps","bar","chocolate","sweet","biscuit","snack","juice","soda","cola","drink","coffee","tea"],
-  "Toiletries": ["soap","toothpaste","tooth","colgate","aquafresh","shampoo","roll","tissue"],
+  "Pantry": [
+    "bread","breadcrumbs","rice","pasta","spaghetti","pappardelle","risoni","orzo","noodles","gnocchi",
+    "oil","salt","black pepper","flour","spice","sugar","sauce","paste","purée","puree","tin","jar",
+    "stock","broth","cereal","oats","oatmeal","lentil","lentils","chickpea","chickpeas","black bean",
+    "butter beans","kidney beans","pinto","coconut milk","vinegar","honey","mustard","paprika",
+    "cumin","turmeric","cinnamon","cloves","oregano","fenugreek","fennel","garam masala","curry",
+    "soy","tamari","tahini","sesame","couscous","freekeh","quinoa","tortilla","wraps","pitta",
+    "bagels","crackers","baking powder","bicarbonate","vanilla","cocoa","chocolate","almonds",
+    "pistachio","peanuts","raisins","prunes","capers","olives","wine","passata","cornflour"
+  ],
+  "Snacks & Drinks": ["crisps","bar","sweet","biscuit","snack","juice","soda","cola","drink","coffee","tea"],
+  "Toiletries": ["soap","toothpaste","tooth","colgate","aquafresh","shampoo","roll","tissue","toilet"],
+  "Household": ["bin bag","compost","washing powder","dishwasher","softener","kitchen roll","foil"],
   "Other": []
 };
 

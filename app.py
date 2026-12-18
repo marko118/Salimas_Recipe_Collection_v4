@@ -101,6 +101,166 @@ def parse_recipe_ingredients(ing_text: str) -> list[str]:
         return [i.strip() for i in raw.splitlines() if i.strip()]
     return [i.strip() for i in raw.split(",") if i.strip()]
 
+
+_SHOP_FRACTION_MAP = {
+    "½": "1/2", "¼": "1/4", "¾": "3/4",
+    "⅓": "1/3", "⅔": "2/3", "⅛": "1/8",
+    "⅜": "3/8", "⅝": "5/8", "⅞": "7/8",
+}
+
+_SHOP_UNIT_WORDS = (
+    r"tablespoons?|tbsp\.?|teaspoons?|tsp\.?|cups?|grams?|g\b|kilograms?|kg\b|"
+    r"millilitres?|milliliters?|ml\b|litres?|liters?|l\b|ounces?|oz\.?|pounds?|lbs?\.?|"
+    r"cloves?|rashers?|slices?|sticks?|stalks?|sprigs?|bunches?|bunch|handfuls?|handful|"
+    r"cans?|tins?|jars?|packets?|packs?|tubes?|bottles?|bags?|heads?|bulbs?|pieces?|piece|"
+    r"fillets?|loins?|breasts?|thighs?|pinch(?:es)?|dash(?:es)?|knobs?|knob|cm\b|mm\b|inch(?:es)?|\""
+)
+
+_SHOP_QTY_RE = re.compile(
+    r"^(?:"
+    r"(?:\d+\s*[x×]\s*)?"
+    r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?)"
+    r"(?:\s*(?:-|–|to)\s*(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?))?"
+    r"\s*(?:" + _SHOP_UNIT_WORDS + r")?"
+    r")(?:\s*/\s*"
+    r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?)"
+    r"(?:\s*(?:-|–|to)\s*(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?))?"
+    r"\s*(?:" + _SHOP_UNIT_WORDS + r")?"
+    r")*\s*",
+    re.IGNORECASE,
+)
+
+_SHOP_SIZE_ADJ = re.compile(
+    r"^(?:small|medium|large|extra[- ]large|big|tiny|chunky|thick|thin|heaped|level|generous|"
+    r"thumb[- ]sized|good|fresh|freshly|ripe|dried|dry|raw|cooked|uncooked|cold|hot|warm|"
+    r"lukewarm|boiling|chilled|full[- ]fat|low[- ]fat|reduced[- ]fat|fat[- ]free|lean|"
+    r"skinless|boneless|wild|organic|free[- ]range|unsalted|salted|plain|fine|coarse|"
+    r"good[- ]quality|quality|mild|medium[- ]sized)\s+",
+    re.IGNORECASE,
+)
+
+_SHOP_PREP_TAIL = re.compile(
+    r"\b(?:"
+    r"finely|roughly|coarsely|thinly|thickly|lightly|gently|well|very|evenly|"
+    r"chopped|diced|sliced|minced|crushed|grated|peeled|halved|quartered|shredded|"
+    r"trimmed|deseeded|seeded|stoned|pitted|cored|deveined|shelled|drained|rinsed|"
+    r"washed|scrubbed|bashed|bruised|beaten|whisked|melted|softened|chilled|thawed|"
+    r"defrosted|toasted|roasted|blanched|cooked|jointed|cubed|torn|snipped|picked|"
+    r"zested|juiced|squeezed|crumbled|cut\s+into|broken\s+into|"
+    r"plus\s+extra|plus\s+more|extra\s+for|to\s+serve|for\s+serving|to\s+taste|"
+    r"to\s+garnish|for\s+garnish|for\s+frying|for\s+drizzling|for\s+dusting|"
+    r"if\s+using|if\s+liked|if\s+you\s+like|optional|as\s+needed|at\s+room\s+temp"
+    r")\b.*$",
+    re.IGNORECASE,
+)
+
+
+def simplify_ingredient_for_shopping(raw: str) -> dict:
+    """Simplify a verbose recipe ingredient into a short shopping-list item + optional amount."""
+    original = (raw or "").strip()
+    if not original:
+        return {"raw": "", "item": "", "amount": "", "skip_default": False}
+
+    s = original
+    for sym, frac in _SHOP_FRACTION_MAP.items():
+        s = s.replace(sym, f" {frac} ")
+    s = re.sub(r"\s+", " ", s).strip()
+
+    metric_in_paren = re.search(r"\((\d+(?:\.\d+)?\s*(?:g|kg|ml|l))\)", s, re.IGNORECASE)
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(r"\([^()]*\)", " ", s)
+    s = re.sub(r"\s+", " ", s.replace("(", " ").replace(")", " ")).strip()
+
+    if "," in s:
+        head = s.split(",", 1)[0].strip()
+        if len(re.sub(r"[^a-zA-Z]", "", head)) >= 3:
+            s = head
+
+    amount = ""
+    m = _SHOP_QTY_RE.match(s)
+    if m and m.group(0).strip():
+        raw_amt = m.group(0).strip()
+        rest = s[m.end():].strip()
+        m_cont = re.match(
+            r"^(?:cans?|tins?|jars?|packs?|packets?|tubes?|bottles?|bags?|bunches?|bunch|cloves?|sticks?|stalks?|rashers?|slices?|pieces?|piece)\b\s*(?:of\s+)?",
+            rest,
+            re.IGNORECASE,
+        )
+        if m_cont:
+            cont_txt = re.sub(r"\s+of$", "", m_cont.group(0).strip(), flags=re.IGNORECASE)
+            raw_amt = f"{raw_amt} {cont_txt}".strip()
+            rest = rest[m_cont.end():].strip()
+        dual_parts = [p.strip() for p in re.split(r"(?<=[a-zA-Z\"'])\s*/\s*|\s+/\s+", raw_amt) if p.strip()]
+        if len(dual_parts) > 1:
+            metric = [p for p in dual_parts if re.search(r"\d\s*(?:g|kg|ml|l|cm)\b", p, re.I)]
+            raw_amt = metric[0] if metric else dual_parts[0]
+        amount = raw_amt
+        s = rest
+    else:
+        m_word = re.match(
+            r"^(?:a\s+|an\s+)?(?:(?:small|large|big|good|generous)\s+)?"
+            r"(?:handful|bunch|knob|pinch|dash|splash|drizzle|glug|squeeze|tube|can|tin|jar|pack|packet|head|bulb|clove|sprig|stalk|stick|thumb[- ]sized\s+piece)s?\s+(?:of\s+)?",
+            s,
+            re.IGNORECASE,
+        )
+        if m_word:
+            amount = re.sub(r"\s+of$", "", m_word.group(0).strip(), flags=re.IGNORECASE)
+            s = s[m_word.end():].strip()
+
+    s = re.sub(r"^(?:of\s+|[-–/:]+\s*)", "", s, flags=re.IGNORECASE).strip()
+    if " / " in s:
+        s = s.split(" / ", 1)[0].strip()
+
+    s = re.sub(r"\s+\d+\s+(?:sliced|chopped|juiced|halved|diced).*$", "", s, flags=re.IGNORECASE)
+    # Strip leading prep adjectives first (e.g. "Finely sliced red chilli" -> "red chilli")
+    for _ in range(2):
+        s_new = re.sub(
+            r"^(?:(?:finely|roughly|coarsely|thinly|thickly|freshly|lightly|gently|well)\s+)?"
+            r"(?:chopped|diced|sliced|minced|crushed|grated|peeled|halved|quartered|shredded|"
+            r"trimmed|deseeded|melted|softened|beaten|whisked|toasted|roasted|cooked|cracked|squeezed|torn|snipped|picked)\s+",
+            "",
+            s,
+            flags=re.IGNORECASE,
+        ).strip()
+        if s_new and s_new != s:
+            s = s_new
+        else:
+            break
+
+    # Strip trailing prep clauses only when meaningful ingredient text precedes them
+    m_tail = _SHOP_PREP_TAIL.search(s)
+    if m_tail and len(re.sub(r"[^a-zA-Z]", "", s[:m_tail.start()])) >= 3:
+        s = s[:m_tail.start()].strip()
+
+    for _ in range(3):
+        m_adj = _SHOP_SIZE_ADJ.match(s)
+        if m_adj and len(s[m_adj.end():].strip()) >= 3:
+            word = m_adj.group(0).strip().lower()
+            rest_low = s[m_adj.end():].strip().lower()
+            if word == "plain" and rest_low.startswith(("flour", "yogurt", "yoghurt")):
+                break
+            s = s[m_adj.end():].strip()
+        else:
+            break
+
+    s = re.sub(r"^freshly\s+(?:ground|cracked|grated|squeezed)\s+", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"^piece\s+(?:of\s+)?", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"\bgarlic\s+cloves?\b", "garlic", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"^cloves?\s+(?:of\s+)?garlic\b", "garlic", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"^(?:a\s+|an\s+|the\s+|some\s+)", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"\s*(?:,|;|:|-|–|&|and|or|\+)\s*$", "", s).strip()
+    s = re.sub(r"\s+", " ", s).strip()
+
+    if len(s) < 2:
+        s = re.sub(r"[()]+", "", original).strip()[:40]
+
+    item = s[0].upper() + s[1:] if s else ""
+    amount = re.sub(r"\s+", " ", amount or (metric_in_paren.group(1) if metric_in_paren else "")).strip()
+    skip_default = item.lower() in ("water", "cold water", "hot water", "warm water", "boiling water", "tap water")
+    return {"raw": original, "item": item, "amount": amount, "skip_default": skip_default}
+
 # === JSON field helpers ===
 import json
 
@@ -752,11 +912,14 @@ def api_selected():
         else:
             recipe_url = url_for("recipe_detail", recipe_id=rid)
 
+        shopping_ingredients = [simplify_ingredient_for_shopping(i) for i in ingredients]
+
         meals.append({
             "id": rid,
             "name": name,
             "url": recipe_url,
-            "ingredients": ingredients
+            "ingredients": ingredients,
+            "shopping_ingredients": shopping_ingredients,
         })
 
     return {"meals": meals}
@@ -890,22 +1053,20 @@ def api_shopping_list_post():
     data = request.get_json(force=True)
     now = datetime.now().isoformat(timespec="seconds")
 
-    # --- safer name + category extraction ---
+    # --- safer name + category + amount extraction ---
     name = (data.get("name") or "").strip()
     category = data.get("category") or None
+    amount = (data.get("amount") or "").strip()
 
     if not name:
         return jsonify({"error": "Missing item name"}), 400
-
-
-    now = datetime.now().isoformat(timespec="seconds")
 
     with get_conn() as conn:
         c = conn.cursor()
 
         # 🔍 Check if item already exists (case-insensitive)
         c.execute("""
-            SELECT id, category, active
+            SELECT id, category, active, amount
               FROM shopping_list
              WHERE LOWER(name) = LOWER(?)
              LIMIT 1
@@ -913,32 +1074,45 @@ def api_shopping_list_post():
         existing = c.fetchone()
 
         if existing:
-            existing_id, prev_cat, prev_active = existing
+            existing_id, prev_cat, prev_active, prev_amount = existing
+            prev_amount = (prev_amount or "").strip()
 
-            # 🔁 Reactivate + remember category if previously set
+            if prev_active:
+                # Already on the active list: combine distinct amounts if provided
+                if amount and prev_amount and amount.lower() != prev_amount.lower():
+                    final_amount = f"{prev_amount} + {amount}"
+                else:
+                    final_amount = amount or prev_amount
+            else:
+                # Reactivating from history: fresh amount and uncrossed
+                final_amount = amount
+
             c.execute("""
                 UPDATE shopping_list
                    SET active = 1,
+                       crossed = CASE WHEN active = 0 THEN 0 ELSE crossed END,
                        category = COALESCE(?, category),
+                       amount = ?,
                        updated_at = ?
                  WHERE id = ?
-            """, (category or prev_cat, now, existing_id))
+            """, (category or prev_cat, final_amount, now, existing_id))
             conn.commit()
             return jsonify({
                 "id": existing_id,
                 "name": name,
-                "category": category or prev_cat
+                "category": category or prev_cat,
+                "amount": final_amount,
             })
 
         # ➕ Otherwise, insert brand new
         c.execute("""
-            INSERT INTO shopping_list (name, category, active, updated_at)
-            VALUES (?, ?, 1, ?)
-        """, (name, category, now))
+            INSERT INTO shopping_list (name, category, amount, active, crossed, updated_at)
+            VALUES (?, ?, ?, 1, 0, ?)
+        """, (name, category, amount, now))
         conn.commit()
         new_id = c.lastrowid
 
-    return jsonify({"id": new_id, "name": name, "category": category})
+    return jsonify({"id": new_id, "name": name, "category": category, "amount": amount})
 
 
 # ============================================================

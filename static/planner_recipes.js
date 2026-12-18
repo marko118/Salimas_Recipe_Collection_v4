@@ -51,15 +51,25 @@ function renderRecipes(meals) {
 
   container.innerHTML = meals
     .map(meal => {
-      const list = (meal.ingredients || [])
-        .map(i => {
-          const key = `${meal.id}:${i}`;
-          const checked = !excluded[key];
-          const safeIng = escapeHTML(i);
+      const entries = (meal.shopping_ingredients && meal.shopping_ingredients.length)
+        ? meal.shopping_ingredients
+        : (meal.ingredients || []).map(i => ({ raw: i, item: i, amount: "", skip_default: false }));
+
+      const list = entries
+        .map(entry => {
+          const item = entry.item || entry.raw || "";
+          const amt = entry.amount || "";
+          const raw = entry.raw || item;
+          const key = `${meal.id}:${item}`;
+          const checked = entry.skip_default ? (excluded[key] === false) : !excluded[key];
+          const safeItem = escapeHTML(item);
+          const safeAmt = escapeHTML(amt);
+          const safeRaw = escapeHTML(raw);
+          const amtBadge = safeAmt ? ` <span class="ing-amt-chip">${safeAmt}</span>` : "";
           return `
-            <li>
-              <input type="checkbox" data-meal="${escapeHTML(meal.id)}" data-ing="${safeIng}" ${checked ? "checked" : ""}>
-              ${safeIng}
+            <li title="${safeRaw}">
+              <input type="checkbox" data-meal="${escapeHTML(meal.id)}" data-ing="${safeItem}" data-amt="${safeAmt}" ${checked ? "checked" : ""}>
+              <span class="ing-label">${safeItem}</span>${amtBadge}
             </li>
           `;
         })
@@ -146,13 +156,14 @@ if (addToListBtn) {
 
     for (const box of checkedBoxes) {
       const ingredientName = (box.dataset.ing || "").trim();
+      const ingredientAmt = (box.dataset.amt || "").trim();
       if (!ingredientName) continue;
 
       // 🧠 Detect category but send null for "Other" so backend keeps stored one
       let cat = detectCategory(ingredientName);
       if (!cat || cat === "Other") cat = null;
 
-      await addNewItem(ingredientName, cat);
+      await addNewItem(ingredientName, cat, ingredientAmt);
       addedCount++;
 
       // Visual feedback

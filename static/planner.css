@@ -1089,4 +1089,23 @@ body.checklist-mode .amount-input:focus {
   border-color: #008a49;
 }
 
+/* Subtle quantity chip beside simplified recipe ingredients in Planner */
+.recipe-card li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.12rem 0;
+}
+
+.ing-amt-chip {
+  font-size: 0.8rem;
+  color: #666;
+  background: #eee;
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+
 
