@@ -170,6 +170,7 @@
       let hoverTimer = null;
       let hideTimer = null;
       let activeRow = null;
+      let pendingRow = null;
       let activeId = null;
 
       const positionCard = (row) => {
@@ -199,6 +200,7 @@
       const hideCard = () => {
         clearTimeout(hoverTimer);
         activeRow = null;
+        pendingRow = null;
         activeId = null;
         qv.classList.remove("is-visible");
         qv.setAttribute("aria-hidden", "true");
@@ -312,11 +314,15 @@
         if (e.pointerType && e.pointerType !== "mouse") return;
         if (!desktopHoverMQ.matches) return;
         const row = e.target.closest(".recipe-row");
-        if (!row || row === activeRow) return;
+        if (!row) return;
+        if (row === activeRow || row === pendingRow) return;
         clearTimeout(hideTimer);
-        clearTimeout(hoverTimer);
-        const delay = qv.classList.contains("is-visible") ? 60 : 160;
-        hoverTimer = setTimeout(() => showForRow(row), delay);
+        hideCard();
+        pendingRow = row;
+        hoverTimer = setTimeout(() => {
+          pendingRow = null;
+          showForRow(row);
+        }, 500);
       });
 
       listing.addEventListener("pointerleave", () => {
