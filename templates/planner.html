@@ -3,11 +3,16 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ url_for('static', filename='planner.css', v=6) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='planner.css', v=7) }}">
 {% endblock %}
 
 {% block content %}
 <main id="plannerV3" class="planner-v3">
+<script>
+  if (localStorage.getItem("salimaChecklistMode") === "1" || new URLSearchParams(window.location.search).get("mode") === "checklist") {
+    document.body.classList.add("checklist-mode");
+  }
+</script>
 
   <!-- === Section 1: Shopping List === -->
 <section id="shoppingListSection" class="planner-section">
@@ -121,7 +126,7 @@
 </div>
 
 <!-- === JS Modules === -->
-<script src="{{ url_for('static', filename='planner.js', v=5) }}"></script>
+<script src="{{ url_for('static', filename='planner.js', v=7) }}"></script>
 <script src="{{ url_for('static', filename='planner_recipes.js', v=6) }}"></script>
 <script src="{{ url_for('static', filename='planner_grid.js', v=5) }}"></script>
 

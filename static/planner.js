@@ -30,6 +30,15 @@ const categories = [
 
 
 let items = [];
+let pendingWrites = 0;
+
+function getListSignature(list) {
+  return (list || [])
+    .filter(i => i.active === true)
+    .map(i => `${i.id}|${i.category || "Other"}|${i.name || ""}|${(i.amount || "").trim()}|${i.crossed ? 1 : 0}`)
+    .sort()
+    .join("\n");
+}
 
 // Prevent double add when selecting from suggestions
 window.selectingSuggestion = false;
@@ -39,7 +48,7 @@ window.selectingSuggestion = false;
    =============================== */
 async function loadShoppingList() {
   try {
-    const res = await fetch("/api/shopping_list");
+    const res = await fetch("/api/shopping_list", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     items = await res.json();   // <— replaces the array, not append
   } catch (err) {
@@ -47,6 +56,30 @@ async function loadShoppingList() {
     showToast("⚠️ Couldn't load shopping list", "warn");
   }
   renderShoppingList();
+}
+
+async function syncShoppingListIfChanged() {
+  if (document.visibilityState !== "visible") return;
+  if (pendingWrites > 0) return;
+  if (document.activeElement && document.activeElement.classList.contains("amount-input")) return;
+
+  try {
+    const res = await fetch("/api/shopping_list", { cache: "no-store" });
+    if (!res.ok) return;
+    const latest = await res.json();
+    // Re-check guards after async fetch in case user started typing/writing
+    if (pendingWrites > 0) return;
+    if (document.activeElement && document.activeElement.classList.contains("amount-input")) return;
+
+    if (getListSignature(latest) !== getListSignature(items)) {
+      items = latest;
+      renderShoppingList();
+      if (dunnesBar && !dunnesBar.hidden) renderDunnesBar(false);
+      showToast("🔄 Shopping list updated");
+    }
+  } catch (err) {
+    // silent retry on next poll
+  }
 }
 
 function renderShoppingList() {
@@ -94,7 +127,7 @@ if (catItems.length === 0) {
         amountInput.className = "amount-input";
         amountInput.dataset.id = i.id;
         amountInput.value = i.amount ? i.amount.trim() : "";
-        amountInput.placeholder = "";
+        amountInput.placeholder = "qty";
 
         const dunnesLink = document.createElement("a");
         dunnesLink.className = "dunnes-item-link";
@@ -133,10 +166,13 @@ function attachHandlers() {
       const id = span.closest(".item-row").dataset.id;
       const crossed = !span.style.textDecoration.includes("line-through");
 
-      // update UI immediately
+      // update UI & local cache immediately
       span.style.textDecoration = crossed ? "line-through" : "none";
       span.style.opacity = crossed ? "0.6" : "1";
+      const localItem = items.find(x => String(x.id) === String(id));
+      if (localItem) localItem.crossed = crossed;
 
+      pendingWrites++;
       try {
         const res = await fetch(`/api/shopping_list/${id}`, {
           method: "PATCH",
@@ -146,6 +182,8 @@ function attachHandlers() {
         if (!res.ok) throw new Error(await res.text());
       } catch (err) {
         console.error("Cross toggle failed:", err);
+      } finally {
+        pendingWrites = Math.max(0, pendingWrites - 1);
       }
     };
 
@@ -193,6 +231,9 @@ function attachHandlers() {
       }
       const id = inp.dataset.id;
       const amount = inp.value.trim();
+      const localItem = items.find(x => String(x.id) === String(id));
+      if (localItem) localItem.amount = amount;
+      pendingWrites++;
       try {
         const res = await fetch(`/api/shopping_list/${id}`, {
           method: "PATCH",
@@ -202,6 +243,8 @@ function attachHandlers() {
         if (!res.ok) throw new Error(await res.text());
       } catch (err) {
         console.error("Amount update failed:", err);
+      } finally {
+        pendingWrites = Math.max(0, pendingWrites - 1);
       }
     };
 
@@ -365,65 +408,69 @@ async function addNewItem(name, category, amount = "") {
       category = existing.category || category || "Other";
     }
 
-    const res = await fetch("/api/shopping_list", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, category, amount })
-    });
-
-    if (!res.ok) {
-      console.error("Add item failed:", await res.text());
-      return;
-    }
-
-    const data = await res.json();
-    if (!data || !data.id) {
-      console.warn("No valid item data returned:", data);
-      return;
-    }
-
-    const exists = items.some(
-      i => i.id === data.id || i.name.toLowerCase() === lower
-    );
-
-    if (!exists) {
-      items.push({
-        id: data.id,
-        name: data.name || name,
-        category: data.category || category || "Other",
-        crossed: false,
-        amount: data.amount ?? amount ?? "",
-        active: true
+    pendingWrites++;
+    try {
+      const res = await fetch("/api/shopping_list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, category, amount })
       });
-    } else {
-      items = items.map(i =>
-        i.id === data.id
-          ? {
-              ...i,
-              category: data.category || i.category,
-              amount: data.amount !== undefined ? data.amount : i.amount
-            }
-          : i
-      );
-    }
 
-    renderShoppingList();
-
-    // 🎨 Highlight the newly added list item
-    const targetCat = data.category || category || "Other";
-    const catBox = document.querySelector(`.category[data-cat="${targetCat}"]`);
-
-    if (catBox) {
-      // find the last list item inside this category
-      const listItems = catBox.querySelectorAll("li.item-row");
-      const newestItem = listItems[listItems.length - 1];
-      if (newestItem) {
-        newestItem.classList.add("flash");
-        setTimeout(() => newestItem.classList.remove("flash"), 700);
+      if (!res.ok) {
+        console.error("Add item failed:", await res.text());
+        return;
       }
-    }
 
-    console.log(`✅ Added/updated '${name}' in category '${targetCat}'.`);
+      const data = await res.json();
+      if (!data || !data.id) {
+        console.warn("No valid item data returned:", data);
+        return;
+      }
+
+      const exists = items.some(
+        i => i.id === data.id || i.name.toLowerCase() === lower
+      );
+
+      if (!exists) {
+        items.push({
+          id: data.id,
+          name: data.name || name,
+          category: data.category || category || "Other",
+          crossed: false,
+          amount: data.amount ?? amount ?? "",
+          active: true
+        });
+      } else {
+        items = items.map(i =>
+          i.id === data.id
+            ? {
+                ...i,
+                category: data.category || i.category,
+                amount: data.amount !== undefined ? data.amount : i.amount
+              }
+            : i
+        );
+      }
+
+      renderShoppingList();
+
+      // 🎨 Highlight the newly added list item
+      const targetCat = data.category || category || "Other";
+      const catBox = document.querySelector(`.category[data-cat="${targetCat}"]`);
+
+      if (catBox) {
+        const listItems = catBox.querySelectorAll("li.item-row");
+        const newestItem = listItems[listItems.length - 1];
+        if (newestItem) {
+          newestItem.classList.add("flash");
+          setTimeout(() => newestItem.classList.remove("flash"), 700);
+        }
+      }
+
+      console.log(`✅ Added/updated '${name}' in category '${targetCat}'.`);
+    } finally {
+      pendingWrites = Math.max(0, pendingWrites - 1);
+    }
   } catch (err) {
     console.error("addNewItem() failed:", err);
   }
@@ -963,16 +1010,29 @@ function getGridDates(startDay, refDate) {
 }
 
 /* ===============================
-   Toggle Checklist Mode
+   Toggle Checklist Mode (persisted across refresh)
    =============================== */
+const CHECKLIST_MODE_KEY = "salimaChecklistMode";
 const checklistToggleBtn = document.getElementById("checklistToggleBtn");
+
+function applyChecklistMode(enabled, notify = false) {
+  document.body.classList.toggle("checklist-mode", enabled);
+  localStorage.setItem(CHECKLIST_MODE_KEY, enabled ? "1" : "0");
+  if (checklistToggleBtn) {
+    checklistToggleBtn.textContent = enabled ? "📋 Back to Planner" : "🗒️ Checklist Mode";
+  }
+  if (enabled && ingredientInput && document.activeElement === ingredientInput) {
+    ingredientInput.blur();
+  }
+  if (notify) {
+    showToast(enabled ? "🛒 Checklist Mode enabled" : "📋 Planner restored");
+  }
+}
 
 if (checklistToggleBtn) {
   checklistToggleBtn.onclick = () => {
-    const body = document.body;
-    const enabled = body.classList.toggle("checklist-mode");
-    checklistToggleBtn.textContent = enabled ? "📋 Back to Planner" : "🗒️ Checklist Mode";
-    showToast(enabled ? "🛒 Checklist Mode enabled" : "📋 Planner restored");
+    const enabled = !document.body.classList.contains("checklist-mode");
+    applyChecklistMode(enabled, true);
   };
 }
 
@@ -1091,11 +1151,16 @@ if (dunnesNextDoneBtn) {
     renderDunnesBar(false);
 
     // Persist crossed state in the background
+    pendingWrites++;
     fetch(`/api/shopping_list/${cur.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ crossed: true })
-    }).catch(err => console.error("Failed to mark crossed:", err));
+    })
+      .catch(err => console.error("Failed to mark crossed:", err))
+      .finally(() => {
+        pendingWrites = Math.max(0, pendingWrites - 1);
+      });
   };
 }
 
@@ -1116,12 +1181,26 @@ if (dunnesCloseBtn && dunnesBar) {
 }
 
 /* ===============================
-   13. Init
+   13. Init + Lightweight Auto-Sync
    =============================== */
 document.addEventListener("DOMContentLoaded", () => {
+  // Restore persisted Checklist Mode (or ?mode=checklist)
+  const urlMode = new URLSearchParams(window.location.search).get("mode");
+  const wantChecklist = urlMode === "checklist" || localStorage.getItem(CHECKLIST_MODE_KEY) === "1";
+  applyChecklistMode(wantChecklist, false);
+
   loadShoppingList();
+
   const wakeBtn = document.getElementById("wakeLockBtn");
   if (wakeBtn && typeof window.setupWakeLockButton === "function") {
     window.setupWakeLockButton(wakeBtn);
   }
+
+  // Gentle auto-sync every 8s while tab is visible + instant sync on return
+  setInterval(syncShoppingListIfChanged, 8000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      syncShoppingListIfChanged();
+    }
+  });
 });
