@@ -669,6 +669,53 @@ def recipe_detail(recipe_id):
     )
 
 
+@app.route("/api/recipe/<int:recipe_id>/preview")
+def api_recipe_preview(recipe_id):
+    """Lightweight JSON preview for desktop hover quick-view cards."""
+    row = get_recipe(recipe_id)
+    if not row:
+        return jsonify({"error": "Not found"}), 404
+
+    (
+        rid, name, ingredients, method, tags,
+        category, source, linked_recipe, image_url, notes,
+        created_at, updated_at
+    ) = row
+
+    # Clean tag list
+    tag_list = []
+    if tags:
+        raw_t = tags.strip()
+        if raw_t.startswith("["):
+            try:
+                decoded = json.loads(raw_t)
+                tag_list = [str(t).strip() for t in decoded if str(t).strip()]
+            except Exception:
+                tag_list = [t.strip().strip("'\"") for t in re.split(r"[,;]", raw_t.strip("[]")) if t.strip()]
+        else:
+            tag_list = [t.strip() for t in re.split(r"[,;]", raw_t) if t.strip()]
+
+    ing_lines = [line.strip() for line in parse_recipe_ingredients(ingredients or "") if line.strip()]
+
+    method_clean = re.sub(r"\s+", " ", (method or "").strip())
+    method_snippet = (method_clean[:150].rsplit(" ", 1)[0] + "…") if len(method_clean) > 150 else method_clean
+
+    notes_clean = re.sub(r"\s+", " ", (notes or "").strip())
+    notes_snippet = (notes_clean[:120].rsplit(" ", 1)[0] + "…") if len(notes_clean) > 120 else notes_clean
+
+    return jsonify({
+        "id": rid,
+        "name": name or "",
+        "image_url": (image_url or "").strip(),
+        "tags": tag_list[:8],
+        "ingredients": ing_lines[:8],
+        "ingredients_total": len(ing_lines),
+        "has_method": bool(method_clean),
+        "method_snippet": method_snippet,
+        "notes": notes_snippet,
+    })
+
+
 
 
 @app.route("/add", methods=["GET", "POST"])

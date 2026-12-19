@@ -74,7 +74,7 @@
     <h3>Recipes tagged “{{ default_tag }}”</h3>
   {% endif %}
   {% for r in recipes %}
-    <div class="recipe-row">
+    <div class="recipe-row" data-recipe-id="{{ r[0] }}">
       <button class="select-dish-btn"
               data-id="{{ r[0] }}"
               data-name="{{ r[1] }}"></button>
@@ -84,6 +84,14 @@
     </div>
   {% endfor %}
 </section>
+
+<!-- === Desktop Hover Quick-View Pop-out === -->
+<aside id="recipeQuickView" class="recipe-quickview" aria-hidden="true">
+  <div class="rqv-img-wrap" id="rqvImgWrap" hidden>
+    <img id="rqvImg" class="rqv-img" alt="">
+  </div>
+  <div class="rqv-body" id="rqvBody"></div>
+</aside>
 
 </main>
 
@@ -147,6 +155,179 @@
         }
       };
       searchInput.addEventListener("input", applyLiveFilter);
+    }
+
+    // Desktop-only Hover Quick-View Pop-out
+    const qv = document.getElementById("recipeQuickView");
+    const qvImgWrap = document.getElementById("rqvImgWrap");
+    const qvImg = document.getElementById("rqvImg");
+    const qvBody = document.getElementById("rqvBody");
+    const listing = document.querySelector(".recipe-listing");
+    const desktopHoverMQ = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 900px)");
+
+    if (qv && listing) {
+      const previewCache = new Map();
+      let hoverTimer = null;
+      let hideTimer = null;
+      let activeRow = null;
+      let activeId = null;
+
+      const positionCard = (row) => {
+        if (!row) return;
+        const rowRect = row.getBoundingClientRect();
+        const listRect = listing.getBoundingClientRect();
+        const sticky = document.querySelector(".sticky-chrome");
+        const minTop = (sticky ? sticky.getBoundingClientRect().bottom : 0) + 10;
+        const cardW = qv.offsetWidth || 336;
+        const cardH = qv.offsetHeight || 280;
+
+        let left;
+        if (listRect.right + 16 + cardW <= window.innerWidth - 12) {
+          left = listRect.right + 16;
+        } else {
+          left = Math.min(window.innerWidth - cardW - 16, Math.max(16, listRect.right - cardW));
+        }
+
+        let top = rowRect.top - 24;
+        const maxTop = Math.max(minTop, window.innerHeight - cardH - 16);
+        top = Math.max(minTop, Math.min(top, maxTop));
+
+        qv.style.left = `${Math.round(left)}px`;
+        qv.style.top = `${Math.round(top)}px`;
+      };
+
+      const hideCard = () => {
+        clearTimeout(hoverTimer);
+        activeRow = null;
+        activeId = null;
+        qv.classList.remove("is-visible");
+        qv.setAttribute("aria-hidden", "true");
+      };
+
+      qvImg.addEventListener("load", () => {
+        if (activeRow && qv.classList.contains("is-visible")) {
+          positionCard(activeRow);
+        }
+      });
+
+      qvImg.addEventListener("error", () => {
+        qvImgWrap.hidden = true;
+        if (activeRow && qv.classList.contains("is-visible")) {
+          positionCard(activeRow);
+        }
+      });
+
+      const renderPreview = (data, row) => {
+        qvBody.textContent = "";
+
+        if (data.image_url) {
+          qvImg.src = data.image_url;
+          qvImg.alt = data.name || "";
+          qvImgWrap.hidden = false;
+        } else {
+          qvImg.removeAttribute("src");
+          qvImgWrap.hidden = true;
+        }
+
+        const title = document.createElement("h4");
+        title.className = "rqv-title";
+        title.textContent = data.name || "";
+        qvBody.appendChild(title);
+
+        if (data.tags && data.tags.length) {
+          const tagsWrap = document.createElement("div");
+          tagsWrap.className = "rqv-tags";
+          data.tags.forEach(t => {
+            const pill = document.createElement("span");
+            pill.className = "rqv-tag";
+            pill.textContent = t;
+            tagsWrap.appendChild(pill);
+          });
+          qvBody.appendChild(tagsWrap);
+        }
+
+        if (data.ingredients && data.ingredients.length) {
+          const lbl = document.createElement("div");
+          lbl.className = "rqv-section-label";
+          lbl.textContent = "Ingredients";
+          qvBody.appendChild(lbl);
+
+          const ul = document.createElement("ul");
+          ul.className = "rqv-ingredients";
+          data.ingredients.forEach(line => {
+            const li = document.createElement("li");
+            li.textContent = line;
+            ul.appendChild(li);
+          });
+          qvBody.appendChild(ul);
+
+          const remaining = (data.ingredients_total || 0) - data.ingredients.length;
+          if (remaining > 0) {
+            const more = document.createElement("div");
+            more.className = "rqv-more";
+            more.textContent = `+ ${remaining} more ingredient${remaining === 1 ? "" : "s"}`;
+            qvBody.appendChild(more);
+          }
+        }
+
+        const blurb = data.notes || data.method_snippet;
+        if (blurb) {
+          const p = document.createElement("p");
+          p.className = "rqv-snippet";
+          p.textContent = blurb;
+          qvBody.appendChild(p);
+        }
+
+        positionCard(row);
+        qv.classList.add("is-visible");
+        qv.setAttribute("aria-hidden", "false");
+      };
+
+      const showForRow = async (row) => {
+        if (!desktopHoverMQ.matches) return;
+        const id = row.dataset.recipeId;
+        if (!id) return;
+        activeRow = row;
+        activeId = id;
+
+        if (previewCache.has(id)) {
+          renderPreview(previewCache.get(id), row);
+          return;
+        }
+
+        try {
+          const resp = await fetch(`/api/recipe/${encodeURIComponent(id)}/preview`);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          previewCache.set(id, data);
+          if (activeId === id && activeRow === row) {
+            renderPreview(data, row);
+          }
+        } catch (err) {
+          // ignore transient network errors on hover
+        }
+      };
+
+      listing.addEventListener("pointerover", (e) => {
+        if (e.pointerType && e.pointerType !== "mouse") return;
+        if (!desktopHoverMQ.matches) return;
+        const row = e.target.closest(".recipe-row");
+        if (!row || row === activeRow) return;
+        clearTimeout(hideTimer);
+        clearTimeout(hoverTimer);
+        const delay = qv.classList.contains("is-visible") ? 60 : 160;
+        hoverTimer = setTimeout(() => showForRow(row), delay);
+      });
+
+      listing.addEventListener("pointerleave", () => {
+        clearTimeout(hoverTimer);
+        hideTimer = setTimeout(hideCard, 90);
+      });
+
+      window.addEventListener("scroll", hideCard, { passive: true });
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") hideCard();
+      });
     }
   });
 </script>

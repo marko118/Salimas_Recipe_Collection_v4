@@ -35,7 +35,7 @@ Salimas_Recipe_Collection_v4/
 ## 🧩 Core Features
 
 - **Recipe Library (`/`, `/search`, `/recipe/<id>`, `/add`, `/edit/<id>`):**
-  - Live as-you-type title filter on the homepage (pressing **Enter** runs full server search across ingredients & tags).
+  - Live as-you-type title filter on the homepage (pressing **Enter** runs full server search across ingredients & tags), plus a desktop-only hover quick-view pop-out card (`/api/recipe/<id>/preview`) showing the photo, tags, and key ingredients without leaving the list.
   - Detailed recipe view with preserved multiline ingredients, step-by-step methods, photos, notes, external recipe links, and a **🌙 Keep Awake** screen wake-lock toggle for hands-free cooking.
   - Safe `POST`-only delete (`/delete/<id>`).
 - **Grouped Tag System (`/admin/tags`):**
