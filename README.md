@@ -34,13 +34,19 @@ Salimas_Recipe_Collection_v4/
 
 ## 🧩 Core Features
 
-- **Recipe Library (`/`, `/search`, `/recipe/<id>`, `/add`, `/edit/<id>`):** Searchable by name, ingredients, or tags, with optional notes, images, and external source links.
-- **Tag System (`/admin/tags`):** Managed via `tags.json` with Quick Access buttons and a toggleable tag cloud on the homepage.
-- **Meal Planner & Persistent Shopping List (`/planner`):**
-  - Import checked ingredients from selected recipes into an auto-categorized shopping list stored in `shopping_list` (`recipes_v2.db`).
-  - Save, list, load, and apply planner snapshots (`/api/planner/save`, `/list`, `/load/<id>`, `/apply/<id>`).
-  - Checklist mode, drag-and-drop recategorization, and copy-to-clipboard export.
-- **DAKboard Meal Plan Feed (`/feed/mealplan`):** Plain-text meal plan endpoint.
+- **Recipe Library (`/`, `/search`, `/recipe/<id>`, `/add`, `/edit/<id>`):**
+  - Live as-you-type title filter on the homepage (pressing **Enter** runs full server search across ingredients & tags).
+  - Detailed recipe view with preserved multiline ingredients, step-by-step methods, photos, notes, external recipe links, and a **🌙 Keep Awake** screen wake-lock toggle for hands-free cooking.
+  - Safe `POST`-only delete (`/delete/<id>`).
+- **Grouped Tag System (`/admin/tags`):**
+  - Managed via `tags.json` (`Quick Access`, `Ingredients`, `Type`, `Cuisine`, `Other`, `Chef`/`Source`).
+  - Homepage **Quick Access** bar (`Favourites`, `Quick`, `One-Pot / Traybake`, `Slow cooker`, `Vegetarian`, `To try...`, `Shopping List`) plus a tidy **🏷️ Show All Tags** grouped panel with live recipe counts (including `Needs Recipe` and `Meal Idea`).
+- **Meal Planner & Supermarket Shopping List (`/planner`):**
+  - **Smart Ingredient Simplifier:** Automatically strips prep notes and parentheticals from recipe ingredients when importing into the shopping list, separates quantities into the amount box, combines amounts across multiple recipes, and auto-unchecks everyday pantry staples (water, salt, pepper, and olive/veg/sunflower/rapeseed/canola oils).
+  - **🛒 Shop on Dunnes:** Side-by-side reusable Dunnes Stores Grocery search window (`dunnesstoresgrocery.com/results?q=...`) with per-item trolley buttons and a step-through bar (**Open on Dunnes ↗**, **✓ In Basket → Next**, **Skip →**).
+  - **Cross-Device Meal Plan Sync:** 4/5-day meal plan grid (`Sun → Wed` or `Wed → Sun`) synced to SQLite via `/api/meal_plan` with drag-and-drop from selected recipes.
+  - **Saved Plans Modal:** Clickable Load Plan modal with load and delete (`DELETE /api/planner/<id>`), plus **Checklist Mode** with **🌙 Keep Awake**, drag-and-drop recategorization, and copy-to-clipboard export.
+- **Health & Feeds:** `/health` JSON health check and `/feed/mealplan` plain-text DAKboard meal plan feed.
 
 ---
 
@@ -221,6 +227,7 @@ sudo journalctl -u cloudflared -n 50 --no-pager
 sudo journalctl -u NetworkManager -n 30 --no-pager
 
 # Local HTTP check through Caddy -> Gunicorn
+curl -s http://127.0.0.1:80/health && echo ""
 curl -sI http://127.0.0.1:80 | head -n 5
 
 # Hardware & network checks
@@ -242,10 +249,18 @@ If locked out of SSH on the Pi:
 
 ---
 
-## 🔧 Future App Improvements
+## 🔒 Optional Access Control (Cloudflare Access)
 
-Ideas for future updates:
-- **Access control:** Put Cloudflare Access (free email OTP) in front of the domain or write routes.
-- **Cross-device meal plan sync:** Wire `planner_grid.js` to the existing `/api/meal_plan` SQLite endpoints instead of browser-only `localStorage`.
-- **Live homepage filter:** Filter the already-loaded homepage recipe rows as you type (keeping Enter for full server search).
-- **Kitchen / supermarket polish:** Add a Screen Wake Lock toggle on recipe pages & Checklist Mode, and replace the browser `prompt()` in Load Plan with a clickable modal.
+To make the site private to family email addresses with zero app code changes:
+1. Open [Cloudflare Zero Trust](https://one.dash.cloudflare.com) → **Access → Applications → Add an application → Self-hosted**.
+2. Set the application domain to your site domain and **Session Duration** to `1 month`.
+3. Add an **Allow** policy with **Include → Emails** listing whitelisted family emails (using default **One-time PIN** login).
+4. If using DAKboard with `/feed/mealplan`, add a separate Self-hosted app for `/feed/mealplan` with policy **Bypass → Everyone**.
+
+---
+
+## 📝 Maintenance Notes
+
+- **SQLite Reliability:** `app.py` enables `PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 5000`, absolute DB/`tags.json` paths, and guaranteed connection closing via a context manager.
+- **Testing locally against an isolated DB:** Set `RECIPE_DB_PATH=/path/to/copy.db` before running `python3 app.py` to test without modifying `recipes_v2.db`.
+- **Filling remaining recipes:** Open **🏷️ Show All Tags → `Needs Recipe`** on the homepage, edit a recipe to fill in its ingredients/method, and uncheck the `Needs Recipe` pill.
