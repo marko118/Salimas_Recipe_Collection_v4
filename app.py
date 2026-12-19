@@ -155,6 +155,17 @@ _SHOP_PREP_TAIL = re.compile(
 )
 
 
+_PANTRY_SKIP_RE = re.compile(
+    r"^(?:"
+    r"(?:cold |hot |warm |boiling |tap |ice |iced )?water|"
+    r"(?:sea |kosher |cooking |table |fine |flaky |flaky sea |maldon |rock |coarse )?salt|"
+    r"(?:(?:freshly )?(?:ground |cracked )?)?(?:black |white )?pepper|"
+    r"(?:sea |kosher |cooking )?salt\s+(?:and|&)\s+(?:(?:freshly )?(?:ground |cracked )?)?(?:black |white )?pepper"
+    r")$",
+    re.IGNORECASE,
+)
+
+
 def simplify_ingredient_for_shopping(raw: str) -> dict:
     """Simplify a verbose recipe ingredient into a short shopping-list item + optional amount."""
     original = (raw or "").strip()
@@ -258,7 +269,7 @@ def simplify_ingredient_for_shopping(raw: str) -> dict:
 
     item = s[0].upper() + s[1:] if s else ""
     amount = re.sub(r"\s+", " ", amount or (metric_in_paren.group(1) if metric_in_paren else "")).strip()
-    skip_default = item.lower() in ("water", "cold water", "hot water", "warm water", "boiling water", "tap water")
+    skip_default = bool(_PANTRY_SKIP_RE.match(item.strip()))
     return {"raw": original, "item": item, "amount": amount, "skip_default": skip_default}
 
 # === JSON field helpers ===
