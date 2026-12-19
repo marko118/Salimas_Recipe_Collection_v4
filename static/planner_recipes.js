@@ -79,9 +79,11 @@ function renderRecipes(meals) {
       const externalLink = escapeHTML(meal.url || meal.recipe_link || `/recipe/${meal.id}`);
       const safeName = escapeHTML(meal.name);
       const safeId = escapeHTML(meal.id);
+      const safeServings = escapeHTML(meal.servings || "");
+      const servingsBadge = safeServings ? ` <span class="planner-servings-badge">${safeServings}</span>` : "";
       const titleHTML = `
         <a href="${externalLink}" target="_blank" rel="noopener noreferrer" class="link-icon" title="Open recipe source">🔗</a>
-        <a href="/recipe/${safeId}" class="recipe-title" title="View recipe details">${safeName}</a>
+        <a href="/recipe/${safeId}" class="recipe-title" title="View recipe details">${safeName}</a>${servingsBadge}
       `;
 
       return `

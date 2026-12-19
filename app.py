@@ -1017,12 +1017,12 @@ def api_selected():
 
     with get_conn() as conn:
         c = conn.cursor()
-        q = f"SELECT id, name, ingredients, linked_recipe FROM recipes WHERE id IN ({','.join(['?'] * len(id_list))})"
+        q = f"SELECT id, name, ingredients, linked_recipe, COALESCE(servings, '') FROM recipes WHERE id IN ({','.join(['?'] * len(id_list))})"
         c.execute(q, id_list)
         rows = c.fetchall()
 
     meals = []
-    for rid, name, ing_text, linked_recipe in rows:
+    for rid, name, ing_text, linked_recipe, servings in rows:
         ingredients = parse_recipe_ingredients(ing_text)
 
         # ✅ Prefer external link if available
@@ -1036,6 +1036,7 @@ def api_selected():
         meals.append({
             "id": rid,
             "name": name,
+            "servings": format_servings(servings),
             "url": recipe_url,
             "ingredients": ingredients,
             "shopping_ingredients": shopping_ingredients,

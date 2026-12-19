@@ -81,9 +81,6 @@
       <a href="{{ url_for('recipe_detail', recipe_id=r[0]) }}">
         <strong>{{ r[1] }}</strong>
       </a>
-      {% if r[3] %}
-        <span class="recipe-row-servings">{{ r[3]|format_servings }}</span>
-      {% endif %}
     </div>
   {% endfor %}
 </section>
