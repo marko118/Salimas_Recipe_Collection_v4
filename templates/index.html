@@ -54,7 +54,7 @@
           <div class="all-tags-pills">
             {% for tag, count in entries %}
               <a href="{{ url_for('search', tag=tag) }}"
-                 class="all-tag-pill {% if default_tag and default_tag.lower() == tag.lower() %}active{% endif %}">
+                 class="all-tag-pill {% if count == 0 %}is-empty{% endif %} {% if default_tag and default_tag.lower() == tag.lower() %}active{% endif %}">
                 <span>{{ tag }}</span>
                 <span class="all-tag-count">{{ count }}</span>
               </a>

@@ -591,11 +591,9 @@ def get_grouped_tags():
             if not t_clean:
                 continue
             key = t_clean.lower()
-            if key in counts_lower:
-                _, cnt = counts_lower[key]
-                if cnt > 0:
-                    entries.append((t_clean, cnt))
-                    used.add(key)
+            _, cnt = counts_lower.get(key, (t_clean, 0))
+            entries.append((t_clean, cnt))
+            used.add(key)
         if entries:
             groups.append((label, entries))
 

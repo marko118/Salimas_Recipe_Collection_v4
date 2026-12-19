@@ -538,6 +538,13 @@ main.homepage {
   background: rgba(255, 255, 255, 0.22);
 }
 
+.all-tag-pill.is-empty {
+  background: #fafafa;
+  border-style: dashed;
+  border-color: #c8d4d3;
+  color: #6b7f7d;
+}
+
 
 
 /* === Recipe Detail Page Layout === */
