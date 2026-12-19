@@ -81,6 +81,9 @@
       <a href="{{ url_for('recipe_detail', recipe_id=r[0]) }}">
         <strong>{{ r[1] }}</strong>
       </a>
+      {% if r[3] %}
+        <span class="recipe-row-servings">{{ r[3]|format_servings }}</span>
+      {% endif %}
     </div>
   {% endfor %}
 </section>
@@ -235,6 +238,13 @@
         title.className = "rqv-title";
         title.textContent = data.name || "";
         qvBody.appendChild(title);
+
+        if (data.servings) {
+          const srv = document.createElement("div");
+          srv.className = "rqv-servings";
+          srv.textContent = `🍽️ ${data.servings}`;
+          qvBody.appendChild(srv);
+        }
 
         if (data.tags && data.tags.length) {
           const tagsWrap = document.createElement("div");

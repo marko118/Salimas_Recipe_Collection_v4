@@ -33,6 +33,11 @@ def save_tags_json(data: dict):
 app = Flask(__name__)
 
 
+@app.template_filter("format_servings")
+def _format_servings_filter(raw):
+    return format_servings(raw)
+
+
 def _connect_db():
     conn = sqlite3.connect(DATABASE, timeout=10.0)
     conn.execute("PRAGMA busy_timeout = 5000")
@@ -319,6 +324,7 @@ def init_db():
             ("tags", "ALTER TABLE recipes ADD COLUMN tags TEXT"),
             ("linked_recipe", "ALTER TABLE recipes ADD COLUMN linked_recipe TEXT"),
             ("notes", "ALTER TABLE recipes ADD COLUMN notes TEXT"),
+            ("servings", "ALTER TABLE recipes ADD COLUMN servings TEXT"),
             ("created_at", "ALTER TABLE recipes ADD COLUMN created_at DATETIME"),
             ("updated_at", "ALTER TABLE recipes ADD COLUMN updated_at DATETIME"),
         ]:
@@ -376,7 +382,21 @@ def init_db():
 
 
 
-def update_recipe(recipe_id, name, ingredients, method, image_url, tags, linked_recipe, notes):
+def format_servings(raw: str) -> str:
+    """Format stored servings/portions cleanly for display (e.g. '4' -> 'Serves 4')."""
+    s = re.sub(r"\s+", " ", (raw or "").strip())
+    if not s:
+        return ""
+    if re.match(r"^(serves|makes|feeds|yields?)\b", s, re.IGNORECASE):
+        return s[0].upper() + s[1:]
+    m = re.match(r"^(\d+(?:\s*(?:-|–|to)\s*\d+)?)\s*(?:servings?|portions?|people|persons?)?$", s, re.IGNORECASE)
+    if m:
+        num = re.sub(r"\s*(?:-|–|to)\s*", "–", m.group(1).strip())
+        return f"Serves {num}"
+    return s
+
+
+def update_recipe(recipe_id, name, ingredients, method, image_url, tags, linked_recipe, notes, servings=""):
     with get_conn() as conn:
         c = conn.cursor()
         c.execute("""
@@ -389,9 +409,10 @@ def update_recipe(recipe_id, name, ingredients, method, image_url, tags, linked_
                 tags = ?,
                 linked_recipe = ?,
                 notes = ?,
+                servings = ?,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
-        """, (name, ingredients, method, image_url, tags, linked_recipe, notes, recipe_id))
+        """, (name, ingredients, method, image_url, tags, linked_recipe, notes, servings, recipe_id))
         conn.commit()
 
 
@@ -403,7 +424,7 @@ def get_recipe(recipe_id: int):
         c.execute("""
             SELECT id, name, ingredients, method, tags,
                    category, source, linked_recipe, image_url, notes,
-                   created_at, updated_at
+                   created_at, updated_at, servings
             FROM recipes
             WHERE id = ?
         """, (recipe_id,))
@@ -418,15 +439,15 @@ def delete_recipe(recipe_id: int):
         conn.commit()
 
 
-def add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe="", notes=""):
+def add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe="", notes="", servings=""):
     with get_conn() as conn:
         c = conn.cursor()
         c.execute(
             """
-            INSERT INTO recipes (name, ingredients, method, image_url, tags, linked_recipe, notes, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            INSERT INTO recipes (name, ingredients, method, image_url, tags, linked_recipe, notes, servings, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             """,
-            (name, ingredients, method, image_url, tags, linked_recipe, notes),
+            (name, ingredients, method, image_url, tags, linked_recipe, notes, servings),
         )
         conn.commit()
         return c.lastrowid
@@ -650,7 +671,7 @@ def recipe_detail(recipe_id):
     (
         rid, name, ingredients, method, tags,
         category, source, linked_recipe, image_url, notes,
-        created_at, updated_at
+        created_at, updated_at, servings
     ) = row
 
     ingredients_parsed = parse_recipe_ingredients(ingredients)
@@ -665,7 +686,8 @@ def recipe_detail(recipe_id):
         image_url=image_url or "",
         tags=tags or "",
         linked_recipe=linked_recipe or "",
-        notes=notes or ""
+        notes=notes or "",
+        servings=servings or "",
     )
 
 
@@ -679,7 +701,7 @@ def api_recipe_preview(recipe_id):
     (
         rid, name, ingredients, method, tags,
         category, source, linked_recipe, image_url, notes,
-        created_at, updated_at
+        created_at, updated_at, servings
     ) = row
 
     # Clean tag list
@@ -707,6 +729,7 @@ def api_recipe_preview(recipe_id):
         "id": rid,
         "name": name or "",
         "image_url": (image_url or "").strip(),
+        "servings": format_servings(servings or ""),
         "tags": tag_list[:8],
         "ingredients": ing_lines[:8],
         "ingredients_total": len(ing_lines),
@@ -727,6 +750,7 @@ def add_recipe():
         image_url = request.form.get("image_url", "").strip()
         linked_recipe = request.form.get("linked_recipe", "").strip()
         notes = request.form.get("notes", "").strip()
+        servings = request.form.get("servings", "").strip()
         # gather tags from checkboxes + free text (deduplicated)
         chosen = request.form.getlist("tags")
         extras = request.form.get("extra_tags", "").strip()
@@ -742,7 +766,7 @@ def add_recipe():
         tags = ",".join(deduped)
 
         if name:
-            new_id = add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe, notes)
+            new_id = add_recipe_to_db(name, ingredients, method, image_url, tags, linked_recipe, notes, servings)
             return redirect(url_for("recipe_detail", recipe_id=new_id))
 
 
@@ -765,7 +789,7 @@ def edit_recipe(recipe_id):
     (
         rid, name, ingredients, method, tags,
         category, source, linked_recipe, image_url,
-        notes, created_at, updated_at
+        notes, created_at, updated_at, servings
     ) = row
 
     # --- Handle save (POST) ---
@@ -785,6 +809,7 @@ def edit_recipe(recipe_id):
         tags = ",".join(deduped)
         linked_recipe = request.form.get("linked_recipe", "")
         notes = request.form.get("notes", "")
+        servings = request.form.get("servings", "").strip()
 
         update_recipe(
             recipe_id,
@@ -794,7 +819,8 @@ def edit_recipe(recipe_id):
             image_url,
             tags,
             linked_recipe,
-            notes
+            notes,
+            servings
         )
         return redirect(url_for("recipe_detail", recipe_id=recipe_id, saved="1"))
 
@@ -811,6 +837,7 @@ def edit_recipe(recipe_id):
     tags=tags or "",
     linked_recipe=linked_recipe or "",
     notes=notes or "",
+    servings=servings or "",
     tags_dict=tags_dict
 )
 
@@ -857,7 +884,7 @@ def index():
         c = conn.cursor()
         default_tag = None
         # Show all recipes, newest first
-        c.execute("SELECT id, name, ingredients FROM recipes ORDER BY id DESC")
+        c.execute("SELECT id, name, ingredients, COALESCE(servings, '') FROM recipes ORDER BY id DESC")
         recipes = c.fetchall()
 
         # Load grouped tags for the "Show All Tags" panel
@@ -886,20 +913,20 @@ def search():
         # Decide what to filter by
         if q:
             c.execute("""
-                SELECT id, name, ingredients, tags
+                SELECT id, name, ingredients, COALESCE(servings, ''), tags
                 FROM recipes
                 WHERE name LIKE ? OR ingredients LIKE ? OR tags LIKE ?
                 ORDER BY name
             """, (f"%{q}%", f"%{q}%", f"%{q}%"))
         elif tag:
             c.execute("""
-                SELECT id, name, ingredients, tags
+                SELECT id, name, ingredients, COALESCE(servings, ''), tags
                 FROM recipes
                 WHERE tags LIKE ?
                 ORDER BY name
             """, (f"%{tag}%",))
         else:
-            c.execute("SELECT id, name, ingredients, tags FROM recipes ORDER BY name")
+            c.execute("SELECT id, name, ingredients, COALESCE(servings, ''), tags FROM recipes ORDER BY name")
         results = c.fetchall()
 
         # Grouped tags for the "Show All Tags" panel on search pages

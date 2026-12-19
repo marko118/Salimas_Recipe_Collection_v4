@@ -23,6 +23,9 @@
       <label><strong>Name</strong></label>
       <input name="name" value="{{ name }}" required style="padding:0.6rem; border:1px solid #bbb; border-radius:6px;">
 
+      <label><strong>Portions / Serves</strong></label>
+      <input type="text" name="servings" value="{{ servings or '' }}" placeholder="e.g. 4, 4-6, or Makes 12" style="padding:0.6rem; border:1px solid #bbb; border-radius:6px;">
+
       <label><strong>Recipe Link</strong></label>
       <input type="text" name="linked_recipe" value="{{ linked_recipe or '' }}" placeholder="https://example.com" style="padding:0.6rem; border:1px solid #bbb; border-radius:6px;">
 

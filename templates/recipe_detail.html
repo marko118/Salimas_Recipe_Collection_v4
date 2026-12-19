@@ -18,6 +18,9 @@
       <h2 class="recipe-title" style="margin:0; font-size:1.9rem; color:#1a2c5b; text-align:left;">
         {{ name }}
       </h2>
+      {% if servings %}
+        <span class="recipe-servings-pill">🍽️ {{ servings|format_servings }}</span>
+      {% endif %}
     </div>
 
     <!-- === Tags (clickable) === -->
