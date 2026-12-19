@@ -1057,6 +1057,60 @@ def feed_mealplan():
     text_output = "\n".join(lines)
     return text_output, 200, {"Content-Type": "text/plain; charset=utf-8"}
 
+
+@app.route("/feed/mealplan.html")
+def feed_mealplan_html():
+    """Styled HTML meal plan widget for DAKboard Website/iFrame blocks."""
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT slot, recipe FROM meal_plan ORDER BY id;").fetchall()
+
+    start_val = "sun"
+    by_day = {}
+    for r in rows:
+        slot = str(r["slot"] or "").strip()
+        recipe = str(r["recipe"] or "").strip()
+        if slot == "_meta_start" and recipe in ("sun", "wed"):
+            start_val = recipe
+            continue
+        if not recipe or "_" not in slot:
+            continue
+        day_raw, meal_raw = slot.split("_", 1)
+        day_name = day_raw.title()
+        meal_key = meal_raw.lower()
+        if meal_key in ("lunch", "dinner"):
+            by_day.setdefault(day_name, {"lunch": "", "dinner": ""})[meal_key] = recipe
+
+    ordered_days = (
+        ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        if start_val == "sun"
+        else ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"]
+    )
+    today_name = datetime.now().strftime("%A")
+
+    days = []
+    for day_name in ordered_days:
+        entry = by_day.get(day_name)
+        if entry and (entry["lunch"] or entry["dinner"]):
+            days.append({
+                "day": day_name,
+                "lunch": entry["lunch"],
+                "dinner": entry["dinner"],
+                "is_today": day_name == today_name,
+            })
+
+    theme = "light" if request.args.get("theme", "").lower() == "light" else "dark"
+    transparent = request.args.get("bg", "").lower() == "transparent"
+    range_label = "Sun – Wed" if start_val == "sun" else "Wed – Sun"
+
+    return render_template(
+        "feed_mealplan.html",
+        days=days,
+        theme=theme,
+        transparent=transparent,
+        range_label=range_label,
+    )
+
 # ---------------------------
 # Shopping List API
 # ---------------------------

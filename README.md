@@ -46,7 +46,7 @@ Salimas_Recipe_Collection_v4/
   - **🛒 Shop on Dunnes:** Side-by-side reusable Dunnes Stores Grocery search window (`dunnesstoresgrocery.com/results?q=...`) with per-item trolley buttons and a step-through bar (**Open on Dunnes ↗**, **✓ In Basket → Next**, **Skip →**).
   - **Cross-Device Meal Plan Sync:** 4/5-day meal plan grid (`Sun → Wed` or `Wed → Sun`) synced to SQLite via `/api/meal_plan` with drag-and-drop from selected recipes.
   - **Saved Plans Modal:** Clickable Load Plan modal with load and delete (`DELETE /api/planner/<id>`), plus **Checklist Mode** with **🌙 Keep Awake**, drag-and-drop recategorization, and copy-to-clipboard export.
-- **Health & Feeds:** `/health` JSON health check and `/feed/mealplan` plain-text DAKboard meal plan feed.
+- **Health & Feeds:** `/health` JSON health check, `/feed/mealplan` plain-text feed, and `/feed/mealplan.html` styled DAKboard Website/iFrame widget (supports `?theme=light` and `?bg=transparent`).
 
 ---
 

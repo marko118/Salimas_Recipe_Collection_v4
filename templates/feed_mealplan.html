@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="900">
+  <title>Meal Plan — Salima's Recipes</title>
+  <style>
+    :root {
+      --bg: #111820;
+      --card: rgba(255, 255, 255, 0.06);
+      --card-today: rgba(135, 214, 212, 0.14);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-today: #87d6d4;
+      --accent: #87d6d4;
+      --accent-strong: #0a8274;
+      --text: #f3f6f8;
+      --muted: #9eb0bd;
+      --badge-bg: rgba(135, 214, 212, 0.16);
+      --badge-text: #87d6d4;
+    }
+
+    body.theme-light {
+      --bg: #f0eedd;
+      --card: #ffffff;
+      --card-today: #eaf8f7;
+      --border: #d8e5e4;
+      --border-today: #0a8274;
+      --accent: #0a8274;
+      --accent-strong: #0a8274;
+      --text: #1c2b33;
+      --muted: #5a6d75;
+      --badge-bg: rgba(10, 130, 116, 0.12);
+      --badge-text: #0a8274;
+    }
+
+    body.bg-transparent {
+      --bg: transparent;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .board {
+      padding: 16px 18px;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    .board-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .board-title {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--accent);
+    }
+
+    .board-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .day-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .day-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      transition: border-color 0.2s ease;
+    }
+
+    .day-card.is-today {
+      background: var(--card-today);
+      border: 1.5px solid var(--border-today);
+    }
+
+    .day-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .day-name {
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+
+    .today-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-strong);
+      color: #fff;
+    }
+
+    .meals {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .meal-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      line-height: 1.35;
+    }
+
+    .meal-label {
+      flex: 0 0 64px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--badge-text);
+      background: var(--badge-bg);
+      padding: 2px 7px;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .meal-name {
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body class="theme-{{ theme }}{% if transparent %} bg-transparent{% endif %}">
+  <div class="board">
+    <header class="board-header">
+      <h1 class="board-title">🍽️ Meal Plan</h1>
+      <span class="board-sub">{{ range_label }}</span>
+    </header>
+
+    {% if days %}
+      <div class="day-list">
+        {% for d in days %}
+          <section class="day-card{% if d.is_today %} is-today{% endif %}">
+            <div class="day-header">
+              <span class="day-name">{{ d.day }}</span>
+              {% if d.is_today %}<span class="today-pill">Today</span>{% endif %}
+            </div>
+            <div class="meals">
+              {% if d.lunch %}
+                <div class="meal-row">
+                  <span class="meal-label">Lunch</span>
+                  <span class="meal-name">{{ d.lunch }}</span>
+                </div>
+              {% endif %}
+              {% if d.dinner %}
+                <div class="meal-row">
+                  <span class="meal-label">Dinner</span>
+                  <span class="meal-name">{{ d.dinner }}</span>
+                </div>
+              {% endif %}
+            </div>
+          </section>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        No meals planned yet — add meals in Planner.
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>
