@@ -97,48 +97,27 @@
 <!-- === JS: Selection + Edit button injection === -->
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-  // --- Toggle dish selection (final, type-safe + debug) ---
+  // --- Toggle dish selection (synced to Raspberry Pi) ---
   const btn = document.querySelector(".select-dish-btn");
   if (btn) {
     const icon = btn.querySelector(".icon");
     const id = String(btn.dataset.id).trim();
     const name = btn.dataset.name;
 
-    const getList = () => {
-      try {
-        return JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-      } catch (e) {
-        console.warn("Failed to parse selectedRecipes:", e);
-        return [];
-      }
-    };
-
-    const saveList = (list) => {
-      localStorage.setItem("selectedRecipes", JSON.stringify(list));
-    };
-
-    const updateState = () => {
-      const list = getList();
-      const isSelected = list.some(r => String(r.id).trim() === id);
+    const updateState = (list) => {
+      const activeList = list || window.SelectedRecipesStore.getCached();
+      const isSelected = activeList.some(r => String(r.id).trim() === id);
       btn.classList.toggle("selected", isSelected);
       icon.textContent = isSelected ? "✔" : "➕";
-      console.log("Recipe ID:", id, "Selected:", isSelected, "Stored IDs:", list.map(r => r.id));
     };
 
-    // Initialize state on load
+    // Paint cached immediately, then sync from Pi
     updateState();
+    window.SelectedRecipesStore.load().then(updateState);
 
-    btn.addEventListener("click", () => {
-      let list = getList();
-      const exists = list.some(r => String(r.id).trim() === id);
-      if (exists) {
-        list = list.filter(r => String(r.id).trim() !== id);
-      } else {
-        list.push({ id, name });
-      }
-      saveList(list);
-      updateState();
-      if (window.updateMealCount) window.updateMealCount();
+    btn.addEventListener("click", async () => {
+      const result = await window.SelectedRecipesStore.toggle(id, name);
+      updateState(result.list);
     });
   }
 

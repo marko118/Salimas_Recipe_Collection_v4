@@ -100,34 +100,25 @@
 <!-- === Select / Deselect Logic === -->
 <script>
   document.addEventListener("DOMContentLoaded", () => {
-    // Restore selected state
-    const stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-    stored.forEach(sel => {
-      const btn = document.querySelector(`.select-dish-btn[data-id='${sel.id}']`);
-      if (btn) btn.classList.add("selected");
-    });
+    const paintSelectedButtons = (list) => {
+      const selectedIds = new Set((list || []).map(r => String(r.id).trim()));
+      document.querySelectorAll(".select-dish-btn").forEach(btn => {
+        btn.classList.toggle("selected", selectedIds.has(String(btn.dataset.id).trim()));
+      });
+    };
 
-    if (window.updateMealCount) window.updateMealCount();
+    // Paint cached immediately, then sync authoritative state from Pi
+    paintSelectedButtons(window.SelectedRecipesStore.getCached());
+    window.SelectedRecipesStore.load().then(paintSelectedButtons);
 
-    // Toggle select / deselect
-    document.addEventListener("click", e => {
+    // Toggle select / deselect (synced to Pi)
+    document.addEventListener("click", async e => {
       if (!e.target.classList.contains("select-dish-btn")) return;
       const btn = e.target;
       const id = btn.dataset.id;
       const name = btn.dataset.name;
-      let stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-
-      const exists = stored.find(r => String(r.id) === String(id));
-      if (exists) {
-        stored = stored.filter(r => String(r.id) !== String(id));
-        btn.classList.remove("selected");
-      } else {
-        stored.push({ id, name });
-        btn.classList.add("selected");
-      }
-
-      localStorage.setItem("selectedRecipes", JSON.stringify(stored));
-      if (window.updateMealCount) window.updateMealCount();
+      const result = await window.SelectedRecipesStore.toggle(id, name);
+      paintSelectedButtons(result.list);
     });
 
     // Live as-you-type filter (Enter still runs full server search across ingredients & tags)

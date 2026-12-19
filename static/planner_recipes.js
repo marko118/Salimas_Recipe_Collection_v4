@@ -13,17 +13,21 @@ function saveExcluded(obj) {
   localStorage.setItem(EXCLUDE_KEY, JSON.stringify(obj));
 }
 
-// --- Load selected recipes from localStorage ---
-async function loadSelectedRecipes() {
-  const stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-  if (!stored.length) {
-    container.innerHTML = "<p>No recipes selected yet.</p>";
-    return;
-  }
-
-  const ids = stored.map(r => (r.id ? r.id : r)).filter(Boolean);
+// --- Load selected recipes from shared Raspberry Pi database ---
+async function loadSelectedRecipes(force = false) {
+  if (!container) return;
   try {
-    const resp = await fetch(`/api/selected?ids=${ids.join(",")}`);
+    const stored = window.SelectedRecipesStore
+      ? await window.SelectedRecipesStore.load(force)
+      : JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
+
+    if (!stored.length) {
+      container.innerHTML = "<p>No recipes selected yet.</p>";
+      return;
+    }
+
+    const ids = stored.map(r => (r.id ? r.id : r)).filter(Boolean);
+    const resp = await fetch(`/api/selected?ids=${ids.join(",")}`, { cache: "no-store" });
     const json = await resp.json();
     if (!json.meals || !json.meals.length) {
       container.innerHTML = "<p>No recipe data available.</p>";
@@ -110,16 +114,23 @@ function renderRecipes(meals) {
     card.addEventListener("dragend", () => card.classList.remove("dragging"));
   });
 
-  // --- Handle remove button ---
+  // --- Handle remove button (synced to Raspberry Pi) ---
   container.querySelectorAll(".remove-recipe").forEach(btn => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       const id = btn.dataset.id;
-      let stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-      stored = stored.filter(r => r !== id && r.id !== id);
-      localStorage.setItem("selectedRecipes", JSON.stringify(stored));
+      if (window.SelectedRecipesStore) {
+        await window.SelectedRecipesStore.remove(id);
+      } else {
+        let stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
+        stored = stored.filter(r => String(r.id ?? r) !== String(id));
+        localStorage.setItem("selectedRecipes", JSON.stringify(stored));
+        if (window.updateMealCount) window.updateMealCount();
+      }
       btn.closest(".recipe-card").remove();
+      if (!container.querySelector(".recipe-card")) {
+        container.innerHTML = "<p>No recipes selected yet.</p>";
+      }
       showToast("❌ Recipe removed from planner", "warn");
-      updateMealCount(); // keeps the count in sync
     };
   });
 }

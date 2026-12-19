@@ -653,7 +653,9 @@ if (saveBtn) {
     const plannerData = {
       timestamp: new Date().toISOString(),
       shopping_list: items,
-      recipes: JSON.parse(localStorage.getItem("selectedRecipes") || "[]"),
+      recipes: window.SelectedRecipesStore
+        ? window.SelectedRecipesStore.getCached()
+        : JSON.parse(localStorage.getItem("selectedRecipes") || "[]"),
       meal_plan: document.getElementById("mealGridContainer").innerHTML
     };
     await fetch("/api/planner/save", {
@@ -702,9 +704,13 @@ async function applySavedPlan(planId) {
     }
 
     if (Array.isArray(recipes) && recipes.length > 0) {
-      localStorage.setItem("selectedRecipes", JSON.stringify(recipes));
+      if (window.SelectedRecipesStore) {
+        await window.SelectedRecipesStore.replace(recipes);
+      } else {
+        localStorage.setItem("selectedRecipes", JSON.stringify(recipes));
+      }
       if (typeof loadSelectedRecipes === "function") {
-        await loadSelectedRecipes();
+        await loadSelectedRecipes(true);
       }
       if (window.updateMealCount) window.updateMealCount();
     }
@@ -957,7 +963,9 @@ async function maybeSavePlanner() {
    =============================== */
 function collectPlannerSnapshot() {
   const gridHTML = document.getElementById("mealGridContainer")?.innerHTML || "";
-  const recipes = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
+  const recipes = window.SelectedRecipesStore
+    ? window.SelectedRecipesStore.getCached()
+    : JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
   const shoppingList = items || [];
 
   const { cycle, startDay, gridDates } = determinePlannerCycle();
@@ -1201,6 +1209,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       syncShoppingListIfChanged();
+      if (typeof loadSelectedRecipes === "function") {
+        loadSelectedRecipes(true);
+      }
     }
   });
 });

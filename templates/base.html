@@ -47,43 +47,157 @@
 
   <!-- === GLOBAL SCRIPTS === -->
   <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      // --- Planner count ---
-const updateMealCount = () => {
-  const stored = JSON.parse(localStorage.getItem("selectedRecipes") || "[]");
-  const plannerCount = document.getElementById("plannerCount");
-  if (plannerCount) plannerCount.textContent = `(${stored.length})`;
-};
+    (function () {
+      const STORAGE_KEY = "selectedRecipes";
+      const MIGRATED_KEY = "selectedRecipesMigratedV1";
+      let cached = [];
+      let inflightLoad = null;
 
-      window.updateMealCount = updateMealCount;
-      updateMealCount();
+      function readLocal() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function writeLocal(list) {
+        cached = Array.isArray(list) ? list : [];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
+        const plannerCount = document.getElementById("plannerCount");
+        if (plannerCount) plannerCount.textContent = `(${cached.length})`;
+      }
+
+      cached = readLocal();
+
+      window.SelectedRecipesStore = {
+        getCached() {
+          return cached.length ? cached : readLocal();
+        },
+        async load(force = false) {
+          if (inflightLoad && !force) return inflightLoad;
+          inflightLoad = (async () => {
+            try {
+              const res = await fetch("/api/selected_recipes", { cache: "no-store" });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              let list = await res.json();
+
+              // One-time migration: push existing browser selections if server is empty
+              const localPrev = readLocal();
+              if (list.length === 0 && localPrev.length > 0 && !localStorage.getItem(MIGRATED_KEY)) {
+                const ids = localPrev.map(r => (r && typeof r === "object" ? r.id : r)).filter(Boolean);
+                if (ids.length) {
+                  const putRes = await fetch("/api/selected_recipes", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ids })
+                  });
+                  if (putRes.ok) list = await putRes.json();
+                }
+              }
+              localStorage.setItem(MIGRATED_KEY, "1");
+              writeLocal(list);
+              return list;
+            } catch (err) {
+              console.warn("SelectedRecipesStore.load fallback to local cache:", err);
+              writeLocal(readLocal());
+              return cached;
+            } finally {
+              inflightLoad = null;
+            }
+          })();
+          return inflightLoad;
+        },
+        async add(id, name = "") {
+          const idStr = String(id).trim();
+          const current = this.getCached();
+          if (!current.some(r => String(r.id).trim() === idStr)) {
+            writeLocal([...current, { id: Number(idStr) || idStr, name }]);
+          }
+          const res = await fetch("/api/selected_recipes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: Number(idStr) || idStr })
+          });
+          if (res.ok) writeLocal(await res.json());
+          return cached;
+        },
+        async remove(id) {
+          const idStr = String(id).trim();
+          writeLocal(this.getCached().filter(r => String(r.id).trim() !== idStr));
+          const res = await fetch(`/api/selected_recipes/${encodeURIComponent(idStr)}`, {
+            method: "DELETE"
+          });
+          if (res.ok) writeLocal(await res.json());
+          return cached;
+        },
+        async toggle(id, name = "") {
+          const idStr = String(id).trim();
+          const exists = this.getCached().some(r => String(r.id).trim() === idStr);
+          if (exists) {
+            await this.remove(idStr);
+            return { selected: false, list: cached };
+          }
+          await this.add(idStr, name);
+          return { selected: true, list: cached };
+        },
+        async replace(ids) {
+          const res = await fetch("/api/selected_recipes", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids })
+          });
+          if (res.ok) writeLocal(await res.json());
+          return cached;
+        },
+        async clear() {
+          writeLocal([]);
+          const res = await fetch("/api/selected_recipes", { method: "DELETE" });
+          if (res.ok) writeLocal(await res.json());
+          return cached;
+        }
+      };
+
+      window.updateMealCount = () => {
+        const list = window.SelectedRecipesStore.getCached();
+        const plannerCount = document.getElementById("plannerCount");
+        if (plannerCount) plannerCount.textContent = `(${list.length})`;
+      };
+    })();
+
+    document.addEventListener("DOMContentLoaded", () => {
+      // --- Planner count (paint cached, then sync from Raspberry Pi) ---
+      window.updateMealCount();
+      window.SelectedRecipesStore.load();
 
       // --- Double-tap Clear button ---
       const clearBtn = document.getElementById("clearSelectedBtn");
       if (clearBtn) {
         let waiting = false;
-        clearBtn.addEventListener("click", () => {
+        clearBtn.addEventListener("click", async () => {
           if (!waiting) {
             clearBtn.textContent = "Tap again to confirm";
             clearBtn.classList.add("btn-waiting");
             waiting = true;
             setTimeout(() => {
-              clearBtn.textContent = "Clear Selections";
+              clearBtn.textContent = "🧹 Clear Selections";
               clearBtn.classList.remove("btn-waiting");
               waiting = false;
             }, 2500);
             return;
           }
-          // Confirmed clear
-          localStorage.removeItem("selectedRecipes");
+          // Confirmed clear (synced to Raspberry Pi)
+          await window.SelectedRecipesStore.clear();
           document.querySelectorAll(".select-dish-btn").forEach(btn => {
             btn.classList.remove("selected");
+            const icon = btn.querySelector(".icon");
+            if (icon) icon.textContent = "➕";
           });
-          updateMealCount();
           clearBtn.textContent = "Cleared!";
           clearBtn.classList.add("btn-cleared");
           setTimeout(() => {
-            clearBtn.textContent = "Clear Selections";
+            clearBtn.textContent = "🧹 Clear Selections";
             clearBtn.classList.remove("btn-cleared");
           }, 1500);
           waiting = false;

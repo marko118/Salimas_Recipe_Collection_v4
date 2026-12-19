@@ -335,6 +335,15 @@ def init_db():
                 except Exception as e:
                     print(f"⚠️ Skipped adding {col}: {e}")
 
+        # --- selected_recipes table (shared across family devices) ---
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS selected_recipes (
+                recipe_id INTEGER PRIMARY KEY,
+                added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+
         # --- meal_plan table ---
         c.execute("""
             CREATE TABLE IF NOT EXISTS meal_plan (
@@ -435,6 +444,7 @@ def delete_recipe(recipe_id: int):
     """Delete a recipe by ID."""
     with get_conn() as conn:
         c = conn.cursor()
+        c.execute("DELETE FROM selected_recipes WHERE recipe_id = ?", (recipe_id,))
         c.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
         conn.commit()
 
@@ -1002,16 +1012,83 @@ def api_shopping_list_suggestions():
 
 
 
+def _get_selected_recipes_list():
+    with get_conn() as conn:
+        c = conn.cursor()
+        c.execute("""
+            SELECT r.id, r.name
+            FROM selected_recipes s
+            JOIN recipes r ON r.id = s.recipe_id
+            ORDER BY s.added_at ASC, s.recipe_id ASC
+        """)
+        return [{"id": r[0], "name": r[1]} for r in c.fetchall()]
+
+
+@app.route("/api/selected_recipes", methods=["GET", "POST", "PUT", "DELETE"])
+def api_selected_recipes():
+    """Shared Selected Recipes list synced across devices."""
+    if request.method == "GET":
+        return jsonify(_get_selected_recipes_list())
+
+    if request.method == "DELETE":
+        with get_conn() as conn:
+            conn.execute("DELETE FROM selected_recipes")
+        return jsonify([])
+
+    data = request.get_json(silent=True) or {}
+
+    if request.method == "POST":
+        rid = data.get("id")
+        try:
+            rid_int = int(rid)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid recipe id"}), 400
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO selected_recipes (recipe_id, added_at) VALUES (?, CURRENT_TIMESTAMP)",
+                (rid_int,),
+            )
+        return jsonify(_get_selected_recipes_list())
+
+    if request.method == "PUT":
+        raw_ids = data.get("ids", [])
+        clean_ids = []
+        seen = set()
+        for item in raw_ids:
+            val = item.get("id") if isinstance(item, dict) else item
+            try:
+                iv = int(val)
+                if iv not in seen:
+                    clean_ids.append(iv)
+                    seen.add(iv)
+            except (TypeError, ValueError):
+                continue
+        with get_conn() as conn:
+            conn.execute("DELETE FROM selected_recipes")
+            for iv in clean_ids:
+                conn.execute(
+                    "INSERT OR IGNORE INTO selected_recipes (recipe_id, added_at) VALUES (?, CURRENT_TIMESTAMP)",
+                    (iv,),
+                )
+        return jsonify(_get_selected_recipes_list())
+
+
+@app.route("/api/selected_recipes/<int:recipe_id>", methods=["DELETE"])
+def api_selected_recipes_delete_one(recipe_id):
+    with get_conn() as conn:
+        conn.execute("DELETE FROM selected_recipes WHERE recipe_id = ?", (recipe_id,))
+    return jsonify(_get_selected_recipes_list())
+
+
 @app.route("/api/selected")
 def api_selected():
-    """Return recipe info + ingredients for given IDs (used by planner_v3)."""
-    import json
+    """Return recipe info + ingredients for given IDs (or all stored selected_recipes)."""
+    ids = request.args.get("ids", "").strip()
+    if ids:
+        id_list = [int(i) for i in ids.split(",") if i.strip().isdigit()]
+    else:
+        id_list = [r["id"] for r in _get_selected_recipes_list()]
 
-    ids = request.args.get("ids", "")
-    if not ids:
-        return {"meals": []}
-
-    id_list = [i for i in ids.split(",") if i.isdigit()]
     if not id_list:
         return {"meals": []}
 
@@ -1019,7 +1096,9 @@ def api_selected():
         c = conn.cursor()
         q = f"SELECT id, name, ingredients, linked_recipe, COALESCE(servings, '') FROM recipes WHERE id IN ({','.join(['?'] * len(id_list))})"
         c.execute(q, id_list)
-        rows = c.fetchall()
+        by_id = {row[0]: row for row in c.fetchall()}
+
+    rows = [by_id[i] for i in id_list if i in by_id]
 
     meals = []
     for rid, name, ing_text, linked_recipe, servings in rows:

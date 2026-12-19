@@ -44,7 +44,7 @@ Salimas_Recipe_Collection_v4/
 - **Meal Planner & Supermarket Shopping List (`/planner`):**
   - **Smart Ingredient Simplifier:** Automatically strips prep notes and parentheticals from recipe ingredients when importing into the shopping list, separates quantities into the amount box, combines amounts across multiple recipes, and auto-unchecks everyday pantry staples (water, salt, pepper, and olive/veg/sunflower/rapeseed/canola oils).
   - **🛒 Shop on Dunnes:** Side-by-side reusable Dunnes Stores Grocery search window (`dunnesstoresgrocery.com/results?q=...`) with per-item trolley buttons and a step-through bar (**Open on Dunnes ↗**, **✓ In Basket → Next**, **Skip →**).
-  - **Cross-Device Meal Plan Sync:** 4/5-day meal plan grid (`Sun → Wed` or `Wed → Sun`) synced to SQLite via `/api/meal_plan` with drag-and-drop from selected recipes.
+  - **Cross-Device Synced Planner:** Selected Recipes (`selected_recipes` via `/api/selected_recipes`), Shopping List (`shopping_list`, with gentle 8s live auto-sync + Checklist Mode persistence & inline quantities), and 4/5-day Meal Plan grid (`meal_plan` via `/api/meal_plan`) all sync to SQLite so every family device sees the exact same planner.
   - **Saved Plans Modal:** Clickable Load Plan modal with load and delete (`DELETE /api/planner/<id>`), plus **Checklist Mode** with **🌙 Keep Awake**, drag-and-drop recategorization, and copy-to-clipboard export.
 - **Health & Feeds:** `/health` JSON health check, `/feed/mealplan` plain-text feed, and `/feed/mealplan.html` styled DAKboard Website/iFrame widget (supports `?theme=light`, `?bg=transparent`, `?layout=auto|grid|stack`, and `?size=sm|md|lg`).
 
