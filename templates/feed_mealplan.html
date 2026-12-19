@@ -18,6 +18,18 @@
       --muted: #9eb0bd;
       --badge-bg: rgba(135, 214, 212, 0.16);
       --badge-text: #87d6d4;
+
+      /* Default (md) sizing tokens */
+      --pad-board: 14px 16px;
+      --gap-cards: 10px;
+      --pad-card: 11px 14px;
+      --fs-title: 1.3rem;
+      --fs-sub: 0.82rem;
+      --fs-day: 0.9rem;
+      --fs-pill: 0.7rem;
+      --fs-label: 0.76rem;
+      --fs-meal: 1.06rem;
+      --label-w: 64px;
     }
 
     body.theme-light {
@@ -38,6 +50,34 @@
       --bg: transparent;
     }
 
+    /* Compact (?size=sm) */
+    body.size-sm {
+      --pad-board: 10px 12px;
+      --gap-cards: 7px;
+      --pad-card: 7px 10px;
+      --fs-title: 1.05rem;
+      --fs-sub: 0.74rem;
+      --fs-day: 0.78rem;
+      --fs-pill: 0.64rem;
+      --fs-label: 0.68rem;
+      --fs-meal: 0.9rem;
+      --label-w: 54px;
+    }
+
+    /* Large / across-the-room (?size=lg) */
+    body.size-lg {
+      --pad-board: 18px 22px;
+      --gap-cards: 14px;
+      --pad-card: 15px 18px;
+      --fs-title: 1.7rem;
+      --fs-sub: 0.98rem;
+      --fs-day: 1.08rem;
+      --fs-pill: 0.8rem;
+      --fs-label: 0.88rem;
+      --fs-meal: 1.35rem;
+      --label-w: 76px;
+    }
+
     * {
       box-sizing: border-box;
     }
@@ -45,6 +85,7 @@
     html, body {
       margin: 0;
       padding: 0;
+      width: 100%;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -52,9 +93,8 @@
     }
 
     .board {
-      padding: 16px 18px;
-      max-width: 720px;
-      margin: 0 auto;
+      padding: var(--pad-board);
+      width: 100%;
     }
 
     .board-header {
@@ -62,35 +102,58 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: var(--gap-cards);
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
 
     .board-title {
       margin: 0;
-      font-size: 1.35rem;
+      font-size: var(--fs-title);
       font-weight: 700;
       letter-spacing: 0.01em;
       color: var(--accent);
     }
 
     .board-sub {
-      font-size: 0.82rem;
+      font-size: var(--fs-sub);
       color: var(--muted);
+      white-space: nowrap;
     }
 
+    /* Default vertical stack */
     .day-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--gap-cards);
     }
+
+    /* Auto-responsive: switch to side-by-side grid when DAKboard block is wide */
+    @media (min-width: 560px) {
+      body.layout-auto .day-list {
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      }
+    }
+
+    /* Forced horizontal grid (?layout=grid) */
+    body.layout-grid .day-list {
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    }
+
+    body.layout-grid.size-lg .day-list {
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    /* Forced vertical stack (?layout=stack) keeps 1fr at all widths */
 
     .day-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 11px 14px;
+      padding: var(--pad-card);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
       transition: border-color 0.2s ease;
     }
 
@@ -103,11 +166,12 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       margin-bottom: 6px;
     }
 
     .day-name {
-      font-size: 0.92rem;
+      font-size: var(--fs-day);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
@@ -115,7 +179,7 @@
     }
 
     .today-pill {
-      font-size: 0.7rem;
+      font-size: var(--fs-pill);
       font-weight: 700;
       letter-spacing: 0.07em;
       text-transform: uppercase;
@@ -123,12 +187,13 @@
       border-radius: 999px;
       background: var(--accent-strong);
       color: #fff;
+      white-space: nowrap;
     }
 
     .meals {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
     }
 
     .meal-row {
@@ -136,11 +201,27 @@
       align-items: baseline;
       gap: 10px;
       line-height: 1.35;
+      min-width: 0;
+    }
+
+    /* In horizontal grid cards, stack label above recipe name for tidy columns */
+    body.layout-grid .meal-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+    }
+
+    @media (min-width: 560px) {
+      body.layout-auto .meal-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+      }
     }
 
     .meal-label {
-      flex: 0 0 64px;
-      font-size: 0.78rem;
+      flex: 0 0 var(--label-w);
+      font-size: var(--fs-label);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -151,10 +232,21 @@
       text-align: center;
     }
 
+    body.layout-grid .meal-label {
+      flex: 0 0 auto;
+    }
+
+    @media (min-width: 560px) {
+      body.layout-auto .meal-label {
+        flex: 0 0 auto;
+      }
+    }
+
     .meal-name {
-      font-size: 1.08rem;
+      font-size: var(--fs-meal);
       font-weight: 600;
       color: var(--text);
+      word-break: break-word;
     }
 
     .empty-state {
@@ -164,11 +256,11 @@
       background: var(--card);
       border: 1px dashed var(--border);
       border-radius: 12px;
-      font-size: 1rem;
+      font-size: var(--fs-meal);
     }
   </style>
 </head>
-<body class="theme-{{ theme }}{% if transparent %} bg-transparent{% endif %}">
+<body class="theme-{{ theme }} layout-{{ layout }} size-{{ size }}{% if transparent %} bg-transparent{% endif %}">
   <div class="board">
     <header class="board-header">
       <h1 class="board-title">🍽️ Meal Plan</h1>

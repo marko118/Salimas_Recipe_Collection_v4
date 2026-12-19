@@ -1101,6 +1101,23 @@ def feed_mealplan_html():
 
     theme = "light" if request.args.get("theme", "").lower() == "light" else "dark"
     transparent = request.args.get("bg", "").lower() == "transparent"
+
+    layout_raw = request.args.get("layout", "auto").lower().strip()
+    if layout_raw in ("grid", "row", "horizontal"):
+        layout = "grid"
+    elif layout_raw in ("stack", "list", "vertical"):
+        layout = "stack"
+    else:
+        layout = "auto"
+
+    size_raw = request.args.get("size", "md").lower().strip()
+    if size_raw in ("sm", "small", "compact"):
+        size = "sm"
+    elif size_raw in ("lg", "large", "big"):
+        size = "lg"
+    else:
+        size = "md"
+
     range_label = "Sun – Wed" if start_val == "sun" else "Wed – Sun"
 
     return render_template(
@@ -1108,6 +1125,8 @@ def feed_mealplan_html():
         days=days,
         theme=theme,
         transparent=transparent,
+        layout=layout,
+        size=size,
         range_label=range_label,
     )
 
