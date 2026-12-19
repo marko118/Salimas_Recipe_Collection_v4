@@ -1107,5 +1107,119 @@ body.checklist-mode .amount-input:focus {
   white-space: nowrap;
 }
 
+/* === Shop on Dunnes Demo === */
+.planner-controls button.dunnes-btn {
+  background: #1b4d3e;
+  border-color: #1b4d3e;
+  color: #fff;
+}
+
+.planner-controls button.dunnes-btn:hover {
+  background: #12362b;
+}
+
+.dunnes-item-link {
+  text-decoration: none;
+  font-size: 0.9rem;
+  opacity: 0.55;
+  padding: 0 0.15rem;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.dunnes-item-link:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+body.checklist-mode .dunnes-item-link,
+body.checklist-mode #dunnesShopBtn,
+body.checklist-mode #dunnesBar {
+  display: none !important;
+}
+
+.dunnes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: #eef7f4;
+  border: 1.5px solid #1b4d3e;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.dunnes-bar[hidden] {
+  display: none !important;
+}
+
+.dunnes-bar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dunnes-progress {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #2e6b58;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dunnes-current {
+  font-size: 1.15rem;
+  color: #0c3b36;
+}
+
+.dunnes-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.dunnes-bar-actions button {
+  border-radius: 6px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dunnes-action-primary {
+  background: #1b4d3e;
+  color: #fff;
+  border: 1px solid #1b4d3e;
+}
+
+.dunnes-action-done {
+  background: #008a49;
+  color: #fff;
+  border: 1px solid #008a49;
+}
+
+.dunnes-action-skip {
+  background: #fff;
+  color: #1b4d3e;
+  border: 1px solid #1b4d3e;
+}
+
+.dunnes-action-close {
+  background: transparent;
+  color: #555;
+  border: 1px solid #ccc;
+}
+
+.item-row.dunnes-active {
+  background: #dff5ee;
+  border-radius: 4px;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+
 
 

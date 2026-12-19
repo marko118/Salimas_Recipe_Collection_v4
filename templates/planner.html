@@ -25,10 +25,25 @@
     <button id="savePlannerBtn">💾 Save Planner</button>
     <button id="loadPlannerBtn">📂 Load Plan</button>
     <button id="checklistToggleBtn">🗒️ Checklist Mode</button>
+    <button id="dunnesShopBtn" type="button" class="dunnes-btn">🛒 Shop on Dunnes</button>
     <button id="wakeLockBtn" type="button" class="wake-lock-btn">🌙 Keep Awake</button>
 
     <button id="exportBtn">Copy List</button>
     <button id="clearListBtn" class="danger-btn">Clear</button>
+  </div>
+
+  <!-- Dunnes step-through shopping bar (demo) -->
+  <div id="dunnesBar" class="dunnes-bar" hidden>
+    <div class="dunnes-bar-info">
+      <span id="dunnesProgress" class="dunnes-progress"></span>
+      <strong id="dunnesCurrentItem" class="dunnes-current"></strong>
+    </div>
+    <div class="dunnes-bar-actions">
+      <button id="dunnesOpenBtn" type="button" class="dunnes-action-primary">🔍 Open on Dunnes ↗</button>
+      <button id="dunnesNextDoneBtn" type="button" class="dunnes-action-done">✓ In Basket → Next</button>
+      <button id="dunnesSkipBtn" type="button" class="dunnes-action-skip">Skip →</button>
+      <button id="dunnesCloseBtn" type="button" class="dunnes-action-close" title="Close">✖</button>
+    </div>
   </div>
 
   <!-- Auto-categorised shopping grid -->

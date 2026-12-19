@@ -96,8 +96,17 @@ if (catItems.length === 0) {
         amountInput.value = i.amount ? i.amount.trim() : "";
         amountInput.placeholder = "";
 
+        const dunnesLink = document.createElement("a");
+        dunnesLink.className = "dunnes-item-link";
+        dunnesLink.href = `https://www.dunnesstoresgrocery.com/results?q=${encodeURIComponent(i.name || "")}`;
+        dunnesLink.target = "dunnesShopTab";
+        dunnesLink.rel = "noopener";
+        dunnesLink.title = `Search "${i.name}" on Dunnes Stores Grocery`;
+        dunnesLink.textContent = "🛒";
+
         li.appendChild(nameSpan);
         li.appendChild(amountInput);
+        li.appendChild(dunnesLink);
         ul.appendChild(li);
       });
     }
@@ -966,7 +975,120 @@ if (checklistToggleBtn) {
 
 
 /* ===============================
-   12. Init
+   12. Shop on Dunnes Stepper (Demo)
+   =============================== */
+const dunnesShopBtn = document.getElementById("dunnesShopBtn");
+const dunnesBar = document.getElementById("dunnesBar");
+const dunnesProgress = document.getElementById("dunnesProgress");
+const dunnesCurrentItem = document.getElementById("dunnesCurrentItem");
+const dunnesOpenBtn = document.getElementById("dunnesOpenBtn");
+const dunnesNextDoneBtn = document.getElementById("dunnesNextDoneBtn");
+const dunnesSkipBtn = document.getElementById("dunnesSkipBtn");
+const dunnesCloseBtn = document.getElementById("dunnesCloseBtn");
+
+let dunnesIndex = 0;
+
+function getUncrossedItems() {
+  return items.filter(i => i.active === true && !i.crossed);
+}
+
+function openDunnesSearch(itemName) {
+  const url = `https://www.dunnesstoresgrocery.com/results?q=${encodeURIComponent(itemName)}`;
+  window.open(url, "dunnesShopTab");
+}
+
+function renderDunnesBar(autoOpen = false) {
+  if (!dunnesBar) return;
+  const remaining = getUncrossedItems();
+  if (!remaining.length) {
+    dunnesProgress.textContent = "🎉 All done!";
+    dunnesCurrentItem.textContent = "Every item on your list is crossed off.";
+    if (dunnesOpenBtn) dunnesOpenBtn.disabled = true;
+    if (dunnesNextDoneBtn) dunnesNextDoneBtn.disabled = true;
+    if (dunnesSkipBtn) dunnesSkipBtn.disabled = true;
+    return;
+  }
+  if (dunnesIndex >= remaining.length) dunnesIndex = 0;
+  const cur = remaining[dunnesIndex];
+  const amtText = cur.amount && cur.amount.trim() ? ` (${cur.amount.trim()})` : "";
+  dunnesProgress.textContent = `Item ${dunnesIndex + 1} of ${remaining.length} · ${cur.category || "Other"}`;
+  dunnesCurrentItem.textContent = `${cur.name}${amtText}`;
+  if (dunnesOpenBtn) dunnesOpenBtn.disabled = false;
+  if (dunnesNextDoneBtn) dunnesNextDoneBtn.disabled = false;
+  if (dunnesSkipBtn) dunnesSkipBtn.disabled = false;
+
+  // Highlight current item on the grid
+  document.querySelectorAll(".item-row.dunnes-active").forEach(el => el.classList.remove("dunnes-active"));
+  const rowEl = document.querySelector(`.item-row[data-id="${cur.id}"]`);
+  if (rowEl) {
+    rowEl.classList.add("dunnes-active");
+    rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  if (autoOpen) openDunnesSearch(cur.name);
+}
+
+if (dunnesShopBtn && dunnesBar) {
+  dunnesShopBtn.onclick = () => {
+    const opening = dunnesBar.hidden;
+    dunnesBar.hidden = !opening;
+    if (opening) {
+      dunnesIndex = 0;
+      renderDunnesBar(false);
+    } else {
+      document.querySelectorAll(".item-row.dunnes-active").forEach(el => el.classList.remove("dunnes-active"));
+    }
+  };
+}
+
+if (dunnesOpenBtn) {
+  dunnesOpenBtn.onclick = () => {
+    const remaining = getUncrossedItems();
+    const cur = remaining[dunnesIndex];
+    if (cur) openDunnesSearch(cur.name);
+  };
+}
+
+if (dunnesNextDoneBtn) {
+  dunnesNextDoneBtn.onclick = async () => {
+    const remaining = getUncrossedItems();
+    const cur = remaining[dunnesIndex];
+    if (!cur) return;
+
+    cur.crossed = true;
+    try {
+      await fetch(`/api/shopping_list/${cur.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crossed: true })
+      });
+    } catch (err) {
+      console.error("Failed to mark crossed:", err);
+    }
+
+    renderShoppingList();
+    renderDunnesBar(true);
+  };
+}
+
+if (dunnesSkipBtn) {
+  dunnesSkipBtn.onclick = () => {
+    const remaining = getUncrossedItems();
+    if (!remaining.length) return;
+    dunnesIndex = (dunnesIndex + 1) % remaining.length;
+    renderDunnesBar(true);
+  };
+}
+
+if (dunnesCloseBtn && dunnesBar) {
+  dunnesCloseBtn.onclick = () => {
+    dunnesBar.hidden = true;
+    document.querySelectorAll(".item-row.dunnes-active").forEach(el => el.classList.remove("dunnes-active"));
+  };
+}
+
+/* ===============================
+   13. Init
    =============================== */
 document.addEventListener("DOMContentLoaded", () => {
   loadShoppingList();
