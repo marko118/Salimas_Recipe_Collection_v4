@@ -99,10 +99,13 @@ if (catItems.length === 0) {
         const dunnesLink = document.createElement("a");
         dunnesLink.className = "dunnes-item-link";
         dunnesLink.href = `https://www.dunnesstoresgrocery.com/results?q=${encodeURIComponent(i.name || "")}`;
-        dunnesLink.target = "dunnesShopTab";
-        dunnesLink.rel = "noopener";
+        dunnesLink.target = "dunnesShopWindow";
         dunnesLink.title = `Search "${i.name}" on Dunnes Stores Grocery`;
         dunnesLink.textContent = "🛒";
+        dunnesLink.onclick = e => {
+          e.preventDefault();
+          openDunnesSearch(i.name || "");
+        };
 
         li.appendChild(nameSpan);
         li.appendChild(amountInput);
@@ -987,6 +990,7 @@ const dunnesSkipBtn = document.getElementById("dunnesSkipBtn");
 const dunnesCloseBtn = document.getElementById("dunnesCloseBtn");
 
 let dunnesIndex = 0;
+let dunnesWin = null;
 
 function getUncrossedItems() {
   return items.filter(i => i.active === true && !i.crossed);
@@ -994,7 +998,21 @@ function getUncrossedItems() {
 
 function openDunnesSearch(itemName) {
   const url = `https://www.dunnesstoresgrocery.com/results?q=${encodeURIComponent(itemName)}`;
-  window.open(url, "dunnesShopTab");
+  if (dunnesWin && !dunnesWin.closed) {
+    try {
+      dunnesWin.location.href = url;
+      dunnesWin.focus();
+      return;
+    } catch (err) {
+      // Fallback to named window reuse below
+    }
+  }
+  const w = Math.min(960, Math.round(window.screen.availWidth * 0.55));
+  const h = Math.round(window.screen.availHeight * 0.92);
+  const left = Math.max(0, window.screen.availWidth - w);
+  const features = `width=${w},height=${h},left=${left},top=30,resizable=yes,scrollbars=yes`;
+  dunnesWin = window.open(url, "dunnesShopWindow", features);
+  if (dunnesWin) dunnesWin.focus();
 }
 
 function renderDunnesBar(autoOpen = false) {
