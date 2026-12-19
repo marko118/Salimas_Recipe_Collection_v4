@@ -26,8 +26,8 @@
     </nav>
 
     <div id="control-space" class="control-space">
-      {% if request.path == '/' %}
-        <button id="toggleTagsBtn" class="btn-toggle-cloud">☁️ Show Cloud</button>
+      {% if request.path in ('/', '/search') %}
+        <button id="toggleTagsBtn" class="btn-toggle-cloud">🏷️ Show All Tags</button>
       {% endif %}
 
       <!-- Edit button handled inside recipe_detail.html -->
@@ -178,22 +178,23 @@ const updateMealCount = () => {
 
     document.addEventListener("DOMContentLoaded", () => {
       const btn   = document.getElementById("toggleTagsBtn");
-      const cloud = document.getElementById("tagCloudContainer");
-      if (!btn || !cloud) return;
+      const panel = document.getElementById("tagCloudContainer");
+      if (!btn || !panel) return;
 
-      const savedState = localStorage.getItem("tagCloudVisible") === "true";
-      cloud.classList.toggle("visible", savedState);
-      cloud.classList.toggle("hidden", !savedState);
-      btn.classList.toggle("active", savedState);
-      btn.textContent = savedState ? "Hide Cloud" : "Show Cloud";
+      const setOpen = (open) => {
+        panel.classList.toggle("visible", open);
+        panel.classList.toggle("hidden", !open);
+        btn.classList.toggle("active", open);
+        btn.textContent = open ? "🏷️ Hide Tags" : "🏷️ Show All Tags";
+      };
+
+      const savedState = localStorage.getItem("allTagsVisible") === "true";
+      setOpen(savedState);
 
       btn.addEventListener("click", () => {
-        const visible = cloud.classList.contains("visible");
-        cloud.classList.toggle("visible", !visible);
-        cloud.classList.toggle("hidden", visible);
-        btn.classList.toggle("active", !visible);
-        btn.textContent = visible ? "Show Cloud" : "Hide Cloud";
-        localStorage.setItem("tagCloudVisible", (!visible).toString());
+        const next = !panel.classList.contains("visible");
+        setOpen(next);
+        localStorage.setItem("allTagsVisible", next.toString());
       });
     });
   </script>

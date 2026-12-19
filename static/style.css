@@ -446,38 +446,96 @@ main.homepage {
 }
 
 
-/* === Tag Cloud Styles and Reveal Animation === */
-.tag-cloud {
-  text-align: center;
-  margin: 0.4rem 0 0.8rem;
-  line-height: 1.6rem;
+/* === Grouped "Show All Tags" Panel === */
+.all-tags-panel {
+  background: #fff;
+  border: 1px solid #d8e5e4;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.07);
+  padding: 1rem 1.15rem;
+  margin: 0.4rem 0 1rem;
+  text-align: left;
 }
 
-.tag-link {
-  margin: 0.1rem 0.4rem;
-  color: #1a2c5b;
-  text-decoration: none;
-  font-weight: 500;
+.all-tags-panel.hidden {
+  display: none;
 }
 
-.tag-link:hover {
+.all-tags-panel.visible {
+  display: block;
+  animation: fadeSlideDown 0.18s ease-out;
+}
+
+@keyframes fadeSlideDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.all-tags-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1rem 1.25rem;
+}
+
+.all-tags-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.all-tags-heading {
+  margin: 0;
+  padding-bottom: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--brand-dark);
-  text-decoration: underline;
+  border-bottom: 1.5px solid #e6f2f1;
 }
 
-/* === Animated Show / Hide states === */
-.tag-cloud.hidden {
-  max-height: 0;
-  opacity: 0;
-  transform: translateY(-10px);
-  overflow: hidden;
-  transition: all 0.4s ease;
+.all-tags-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
-.tag-cloud.visible {
-  max-height: 500px;    /* adjust based on your content */
-  opacity: 1;
-  transform: translateY(0);
+.all-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: #f2faf9;
+  border: 1px solid #bde0de;
+  color: var(--brand-ink);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.all-tag-pill:hover,
+.all-tag-pill.active {
+  background: var(--brand-dark);
+  border-color: var(--brand-dark);
+  color: #fff;
+}
+
+.all-tag-count {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #4f7370;
+  background: rgba(10, 130, 116, 0.1);
+  border-radius: 999px;
+  padding: 0.05rem 0.38rem;
+  line-height: 1.2;
+}
+
+.all-tag-pill:hover .all-tag-count,
+.all-tag-pill.active .all-tag-count {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.22);
 }
 
 

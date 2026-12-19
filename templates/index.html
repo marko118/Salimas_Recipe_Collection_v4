@@ -44,24 +44,26 @@
 
 
 
-    <!-- === Tag Cloud with Toggle === -->
+    <!-- === All Tags Panel (grouped under headings) === -->
 <section id="tagCloudWrapper">
-
-
-
-  <!-- Tag Cloud (hidden by default) -->
-  <div id="tagCloudContainer" class="tag-cloud hidden">
-    {% for tag, count in tag_cloud %}
-      {% set size = 0.9 + (count * 0.04) %}
-      {% set color = 100 - (count * 8) %}
-      <a href="{{ url_for('search') }}?tag={{ tag }}"
-         class="tag-link"
-         style="font-size: {{ size }}em; color: hsl({{ color }}, 60%, 40%);">
-         {{ tag }}
-      </a>
-    {% endfor %}
+  <div id="tagCloudContainer" class="all-tags-panel hidden">
+    <div class="all-tags-grid">
+      {% for group_label, entries in grouped_tags %}
+        <div class="all-tags-group">
+          <h4 class="all-tags-heading">{{ group_label }}</h4>
+          <div class="all-tags-pills">
+            {% for tag, count in entries %}
+              <a href="{{ url_for('search', tag=tag) }}"
+                 class="all-tag-pill {% if default_tag and default_tag.lower() == tag.lower() %}active{% endif %}">
+                <span>{{ tag }}</span>
+                <span class="all-tag-count">{{ count }}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
   </div>
-
 </section>
 
 

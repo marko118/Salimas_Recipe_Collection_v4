@@ -573,6 +573,40 @@ def get_tag_cloud():
     return sorted(counts.items(), key=lambda x: x[0].lower())
 
 
+def get_grouped_tags():
+    """Return [(group_label, [(tag, count), ...]), ...] ordered by tags.json headings."""
+    counts = dict(get_tag_cloud())
+    counts_lower = {k.lower(): (k, v) for k, v in counts.items()}
+    tags_data = load_tags_json()
+
+    groups = []
+    used = set()
+    for group_name, tag_list in tags_data.items():
+        if group_name == "Quick Access" or not isinstance(tag_list, list):
+            continue
+        label = "Source" if group_name.lower() == "chef" else group_name
+        entries = []
+        for t in tag_list:
+            t_clean = str(t).strip()
+            if not t_clean:
+                continue
+            key = t_clean.lower()
+            if key in counts_lower:
+                _, cnt = counts_lower[key]
+                if cnt > 0:
+                    entries.append((t_clean, cnt))
+                    used.add(key)
+        if entries:
+            groups.append((label, entries))
+
+    # Any custom tags in DB not listed in tags.json
+    extras = [(tag, cnt) for key, (tag, cnt) in sorted(counts_lower.items()) if key not in used and cnt > 0]
+    if extras:
+        groups.append(("More", extras))
+
+    return groups
+
+
 # ---------------------------
 # Routes
 # ---------------------------
@@ -768,8 +802,8 @@ def index():
         c.execute("SELECT id, name, ingredients FROM recipes ORDER BY id DESC")
         recipes = c.fetchall()
 
-        # Load tag counts for the tag cloud
-        tag_cloud = get_tag_cloud()
+        # Load grouped tags for the "Show All Tags" panel
+        grouped_tags = get_grouped_tags()
 
     # ✅ Load Quick Access tags from tags.json
     quick_access = load_tags_json().get("Quick Access", [])
@@ -777,7 +811,7 @@ def index():
     return render_template(
         "index.html",
         recipes=recipes,
-        tag_cloud=tag_cloud,
+        grouped_tags=grouped_tags,
         default_tag=default_tag,
         quick_access=quick_access
     )
@@ -810,8 +844,8 @@ def search():
             c.execute("SELECT id, name, ingredients, tags FROM recipes ORDER BY name")
         results = c.fetchall()
 
-        # For the tag cloud on search pages
-        tag_cloud = get_tag_cloud()
+        # Grouped tags for the "Show All Tags" panel on search pages
+        grouped_tags = get_grouped_tags()
 
     # ✅ Load Quick Access tags (so they persist after search)
     quick_access = load_tags_json().get("Quick Access", [])
@@ -819,7 +853,7 @@ def search():
     return render_template(
         "index.html",
         recipes=results,
-        tag_cloud=tag_cloud,
+        grouped_tags=grouped_tags,
         default_tag=tag or q or "Results",
         quick_access=quick_access
     )
