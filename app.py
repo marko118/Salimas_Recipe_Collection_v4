@@ -160,7 +160,9 @@ _PANTRY_SKIP_RE = re.compile(
     r"(?:cold |hot |warm |boiling |tap |ice |iced )?water|"
     r"(?:sea |kosher |cooking |table |fine |flaky |flaky sea |maldon |rock |coarse )?salt|"
     r"(?:(?:freshly )?(?:ground |cracked )?)?(?:black |white )?pepper|"
-    r"(?:sea |kosher |cooking )?salt\s+(?:and|&)\s+(?:(?:freshly )?(?:ground |cracked )?)?(?:black |white )?pepper"
+    r"(?:sea |kosher |cooking )?salt\s+(?:and|&)\s+(?:(?:freshly )?(?:ground |cracked )?)?(?:black |white )?pepper|"
+    r"(?:extra[- ]virgin |virgin |light |pure )?olive oil|"
+    r"(?:veg|vegetable|sunflower|rapeseed|canola|cooking|neutral)?\s*oil"
     r")$",
     re.IGNORECASE,
 )
