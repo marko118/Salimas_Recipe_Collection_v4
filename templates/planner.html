@@ -3,7 +3,7 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ url_for('static', filename='planner.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='planner.css', v=5) }}">
 {% endblock %}
 
 {% block content %}
@@ -121,9 +121,9 @@
 </div>
 
 <!-- === JS Modules === -->
-<script src="{{ url_for('static', filename='planner.js') }}"></script>
-<script src="{{ url_for('static', filename='planner_recipes.js') }}"></script>
-<script src="{{ url_for('static', filename='planner_grid.js') }}"></script>
+<script src="{{ url_for('static', filename='planner.js', v=5) }}"></script>
+<script src="{{ url_for('static', filename='planner_recipes.js', v=5) }}"></script>
+<script src="{{ url_for('static', filename='planner_grid.js', v=5) }}"></script>
 
 
 

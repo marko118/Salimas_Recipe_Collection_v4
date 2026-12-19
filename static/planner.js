@@ -998,15 +998,20 @@ function getUncrossedItems() {
 
 function openDunnesSearch(itemName) {
   const url = `https://www.dunnesstoresgrocery.com/results?q=${encodeURIComponent(itemName)}`;
+  // Reuse existing Dunnes window if still open
   if (dunnesWin && !dunnesWin.closed) {
     try {
       dunnesWin.location.href = url;
       dunnesWin.focus();
       return;
     } catch (err) {
-      // Fallback to named window reuse below
+      // Cross-origin fallback: reuse by name WITHOUT features string
+      dunnesWin = window.open(url, "dunnesShopWindow");
+      if (dunnesWin) dunnesWin.focus();
+      return;
     }
   }
+  // First open: separate window on the right half of the screen
   const w = Math.min(960, Math.round(window.screen.availWidth * 0.55));
   const h = Math.round(window.screen.availHeight * 0.92);
   const left = Math.max(0, window.screen.availWidth - w);
@@ -1068,24 +1073,29 @@ if (dunnesOpenBtn) {
 }
 
 if (dunnesNextDoneBtn) {
-  dunnesNextDoneBtn.onclick = async () => {
+  dunnesNextDoneBtn.onclick = () => {
     const remaining = getUncrossedItems();
     const cur = remaining[dunnesIndex];
     if (!cur) return;
 
+    // Mark current crossed & determine next item SYNCHRONOUSLY so Brave keeps the user-gesture token
     cur.crossed = true;
-    try {
-      await fetch(`/api/shopping_list/${cur.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ crossed: true })
-      });
-    } catch (err) {
-      console.error("Failed to mark crossed:", err);
+    const nextRemaining = getUncrossedItems();
+    if (dunnesIndex >= nextRemaining.length) dunnesIndex = 0;
+    const nextItem = nextRemaining[dunnesIndex];
+    if (nextItem) {
+      openDunnesSearch(nextItem.name);
     }
 
     renderShoppingList();
-    renderDunnesBar(true);
+    renderDunnesBar(false);
+
+    // Persist crossed state in the background
+    fetch(`/api/shopping_list/${cur.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ crossed: true })
+    }).catch(err => console.error("Failed to mark crossed:", err));
   };
 }
 
